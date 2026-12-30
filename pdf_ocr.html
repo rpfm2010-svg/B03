@@ -591,6 +591,18 @@
               </div>
               <p id="pdf-batch-log" class="text-[11px] text-paper-muted font-mono break-words whitespace-pre-wrap"></p>
             </div>
+
+            <!-- Failed Batches Box + One-Click Retry -->
+            <div id="pdf-failed-box" class="hidden rounded-xl bg-paper-wrongTint border border-paper-wrong/30 p-4 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-paper-wrong">실패한 페이지 목록 (<span id="pdf-failed-count">0</span>개 구간)</span>
+                <div class="flex gap-1.5">
+                  <button type="button" onclick="retryFailedPdfBatches()" class="px-3 py-1.5 rounded-lg bg-paper-wrong text-white text-xs font-extrabold btn-tactile">실패한 페이지만 다시 시도</button>
+                  <button type="button" onclick="clearFailedPdfTasks()" class="px-2.5 py-1.5 rounded-lg bg-paper-surface border border-paper-border text-paper-muted text-xs font-bold">닫기</button>
+                </div>
+              </div>
+              <div id="pdf-failed-list" class="space-y-1 text-[11px] font-mono text-paper-ink max-h-40 overflow-y-auto"></div>
+            </div>
           </div>
         </div>
 
@@ -873,6 +885,7 @@ notify pgrst, 'reload schema';</pre>
     const OCR_CONCURRENCY_START = 5;
     const OCR_CONCURRENCY_MAX = 6;
     let pdfFileQueue = [];
+    let lastFailedPdfTasks = [];
 
     let pdfConfig = { mainCategory: 'MODE_A', subEngineA: 'A_VISION_BATCH', chunkStrategyB: 'AUTO_CYCLE', genCount: 10 };
     let pdfBatchJob = { running: false, paused: false, aborted: false, totalExtracted: 0 };
@@ -1896,13 +1909,15 @@ notify pgrst, 'reload schema';</pre>
             status: 'pending',
             extracted: 0
           });
-          loadedPdfDoc = doc;
-          loadedPdfName = file.name.replace(/\.pdf$/i, '');
-          loadedPdfFingerprint = `${loadedPdfName}_${doc.numPages}p`;
-          document.getElementById('pdf-page-count-badge').textContent = `총 ${doc.numPages}쪽`;
-          document.getElementById('pdf-start-page').value = 1;
-          document.getElementById('pdf-end-page').value = doc.numPages;
-          syncPdfTargetWorkbook(targetWb);
+          if (!pdfBatchJob.running) {
+            loadedPdfDoc = doc;
+            loadedPdfName = file.name.replace(/\.pdf$/i, '');
+            loadedPdfFingerprint = `${loadedPdfName}_${doc.numPages}p`;
+            document.getElementById('pdf-page-count-badge').textContent = `총 ${doc.numPages}쪽`;
+            document.getElementById('pdf-start-page').value = 1;
+            document.getElementById('pdf-end-page').value = doc.numPages;
+            syncPdfTargetWorkbook(targetWb);
+          }
         } catch (err) {
           showToast(`${file.name} 로드 실패: ${err.message}`, 'wrong');
         }
@@ -2298,27 +2313,68 @@ notify pgrst, 'reload schema';</pre>
       return toAdd.length;
     }
 
+    function renderFailedPdfTasks() {
+      const box = document.getElementById('pdf-failed-box');
+      const listEl = document.getElementById('pdf-failed-list');
+      const cntEl = document.getElementById('pdf-failed-count');
+      if (!box || !listEl) return;
+      if (!lastFailedPdfTasks.length) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      if (cntEl) cntEl.textContent = lastFailedPdfTasks.length;
+      listEl.innerHTML = lastFailedPdfTasks.map(t =>
+        `<div class="px-2.5 py-1.5 rounded-lg bg-paper-surface border border-paper-wrong/20 flex flex-wrap justify-between gap-2"><span class="font-bold">${escapeHtml(t.name)} · ${t.pages[0]}~${t.pages[t.pages.length - 1]}쪽</span><span class="text-paper-wrong">${escapeHtml(t.error)}</span></div>`
+      ).join('');
+    }
+
+    function clearFailedPdfTasks() {
+      lastFailedPdfTasks = [];
+      renderFailedPdfTasks();
+    }
+
+    function retryFailedPdfBatches() {
+      if (pdfBatchJob.running) { showToast('현재 작업이 끝난 뒤 다시 시도하세요.', 'info'); return; }
+      if (!lastFailedPdfTasks.length) return;
+      const toRetry = [...lastFailedPdfTasks];
+      lastFailedPdfTasks = [];
+      renderFailedPdfTasks();
+      // Convert each failed page batch into a targeted pending queue item
+      toRetry.forEach(t => {
+        pdfFileQueue.push({
+          id: `RETRY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          file: t.file,
+          name: t.name,
+          numPages: t.numPages,
+          startPage: t.pages[0],
+          endPage: t.pages[t.pages.length - 1],
+          targetWb: t.targetWb,
+          status: 'pending',
+          extracted: 0
+        });
+      });
+      renderPdfFileQueue();
+      runPdfLearningProcess();
+    }
+
     async function runPdfLearningProcess() {
       if (!pdfFileQueue.length && !loadedPdfDoc) { showToast('PDF 파일을 먼저 선택하세요.', 'wrong'); return; }
-      if (pdfBatchJob.running) { showToast('이미 작업이 진행 중입니다.', 'info'); return; }
+      if (pdfBatchJob.running) { showToast('이미 작업이 진행 중입니다. 추가한 파일은 자동으로 이어서 시작됩니다.', 'info'); return; }
       const autoSave = document.getElementById('pdf-auto-save-toggle').checked;
       const logEl = document.getElementById('pdf-batch-log');
       const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: { chapter: { type: 'STRING' }, q: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } }, answer: { type: 'INTEGER' }, explanation: { type: 'STRING' } }, required: ['q', 'options', 'answer', 'explanation'] } };
 
       // Sync single-file inputs into queue if only 1 file is loaded
-      if (pdfFileQueue.length === 1) {
+      if (pdfFileQueue.length === 1 && pdfFileQueue[0].status !== 'running') {
         const q0 = pdfFileQueue[0];
         q0.startPage = Math.max(1, Math.min(q0.numPages, parseInt(document.getElementById('pdf-start-page').value, 10) || 1));
         q0.endPage = Math.max(q0.startPage, Math.min(q0.numPages, parseInt(document.getElementById('pdf-end-page').value, 10) || q0.numPages));
         q0.targetWb = document.getElementById('pdf-pre-workbook').value;
         q0.status = 'pending';
       }
-      const pendingItems = pdfFileQueue.filter(it => it.status !== 'done');
-      if (!pendingItems.length) {
-        // Reset all statuses if user clicks start again after completion
+      if (!pdfFileQueue.some(it => it.status === 'pending')) {
         pdfFileQueue.forEach(it => { it.status = 'pending'; it.extracted = 0; });
       }
-      const workQueue = pdfFileQueue.filter(it => it.status !== 'done');
+      lastFailedPdfTasks = [];
+      renderFailedPdfTasks();
 
       pdfBatchJob = { running: true, paused: false, aborted: false, totalExtracted: 0 };
       acquireOcrWakeLock();
@@ -2333,41 +2389,47 @@ notify pgrst, 'reload schema';</pre>
       const collected = [];
 
       try {
-        for (let qIdx = 0; qIdx < workQueue.length; qIdx++) {
-          if (pdfBatchJob.aborted) break;
-          const qItem = workQueue[qIdx];
+        // Dynamic queue loop: automatically picks up any new PDFs added while OCR is running
+        while (!pdfBatchJob.aborted) {
+          const qItem = pdfFileQueue.find(it => it.status === 'pending');
+          if (!qItem) break;
           qItem.status = 'running';
           qItem.extracted = 0;
           renderPdfFileQueue();
 
           const buf = await qItem.file.arrayBuffer();
-          loadedPdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
-          loadedPdfName = qItem.name;
-          loadedPdfFingerprint = `${loadedPdfName}_${loadedPdfDoc.numPages}p`;
-          const maxP = loadedPdfDoc.numPages;
+          const currentPdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
+          const currentPdfName = qItem.name;
+          loadedPdfDoc = currentPdfDoc;
+          loadedPdfName = currentPdfName;
+          loadedPdfFingerprint = `${currentPdfName}_${currentPdfDoc.numPages}p`;
+          const maxP = currentPdfDoc.numPages;
           const startP = Math.max(1, Math.min(maxP, qItem.startPage || 1));
           const endP = Math.max(startP, Math.min(maxP, qItem.endPage || maxP));
           const targetWb = qItem.targetWb || document.getElementById('pdf-pre-workbook').value;
-          const filePrefix = workQueue.length > 1 ? `[${qIdx + 1}/${workQueue.length}권 ${qItem.name}] ` : '';
+          const doneCount = pdfFileQueue.filter(it => it.status === 'done').length;
+          const filePrefix = pdfFileQueue.length > 1 ? `[${doneCount + 1}/${pdfFileQueue.length}권 ${currentPdfName}] ` : '';
           const beforeCount = pdfBatchJob.totalExtracted;
         // MODE A — 2. Offline Text Parser
         if (pdfConfig.mainCategory === 'MODE_A' && pdfConfig.subEngineA === 'A_OFFLINE') {
           document.getElementById('pdf-progress-msg').textContent = `오프라인 텍스트 추출 중 (${startP}~${endP}쪽)...`;
           document.getElementById('pdf-progress-bar').style.width = '35%';
-          const text = await extractTextFromPdfPages(loadedPdfDoc, startP, endP);
+          const text = await extractTextFromPdfPages(currentPdfDoc, startP, endP);
           if (isTextLayerGarbled(text)) {
             if (logEl) logEl.textContent = '텍스트 레이어가 스캔본이거나 점(•) 깨짐 상태입니다. [1. 대량 연속 AI Vision OCR]로 전환하세요.';
             showToast('텍스트 레이어가 손상/스캔본입니다. Vision OCR 엔진을 사용하세요.', 'wrong');
-            return;
+            qItem.status = 'error';
+            renderPdfFileQueue();
+            continue;
           }
           document.getElementById('pdf-progress-msg').textContent = '정규식 파서로 문항 구조화 중...';
           document.getElementById('pdf-progress-bar').style.width = '75%';
-          const parsed = parseQuestionsOfflineFromText(text, `${loadedPdfName} (${startP}~${endP}p)`);
+          const parsed = parseQuestionsOfflineFromText(text, `${currentPdfName} (${startP}~${endP}p)`);
           if (autoSave) {
-            pdfBatchJob.totalExtracted = await saveBatchQuestionsImmediately(parsed, targetWb);
+            pdfBatchJob.totalExtracted += await saveBatchQuestionsImmediately(parsed, targetWb);
           } else {
             collected.push(...parsed);
-            pdfBatchJob.totalExtracted = parsed.length;
+            pdfBatchJob.totalExtracted += parsed.length;
           }
           document.getElementById('pdf-progress-bar').style.width = '100%';
           document.getElementById('pdf-progress-stats').textContent = `누적 ${pdfBatchJob.totalExtracted}문항`;
@@ -2389,7 +2451,7 @@ notify pgrst, 'reload schema';</pre>
           const cEnd = info ? info.endP : Math.min(endP, startP + PDF_CHUNK_SIZE - 1);
           document.getElementById('pdf-progress-msg').textContent = `모드 B: ${cStart}~${cEnd}쪽 이론 분석 및 ${pdfConfig.genCount}문항 생성 중...`;
           document.getElementById('pdf-progress-bar').style.width = '30%';
-          const chunkText = await extractTextFromPdfPages(loadedPdfDoc, cStart, cEnd);
+          const chunkText = await extractTextFromPdfPages(currentPdfDoc, cStart, cEnd);
           const garbled = isTextLayerGarbled(chunkText);
           const existingStems = getAllQuestions().filter(q => q.subject === targetWb).slice(-60).map(q => q.q);
           const dedupNote = existingStems.length
@@ -2399,7 +2461,7 @@ notify pgrst, 'reload schema';</pre>
           let parts;
           if (garbled) {
             if (logEl) logEl.textContent = `${cStart}~${cEnd}쪽 텍스트 손상 감지 → Vision 이미지 모드로 자동 전환`;
-            const imgs = await renderPagesToBase64Jpeg(loadedPdfDoc, cStart, Math.min(cEnd, cStart + 5));
+            const imgs = await renderPagesToBase64Jpeg(currentPdfDoc, cStart, Math.min(cEnd, cStart + 5));
             parts = [{ text: prompt }, ...imgs.map(im => ({ inlineData: { mimeType: im.mimeType, data: im.data } }))];
           } else {
             parts = [{ text: `${prompt}\n\n[교재 원문 ${cStart}~${cEnd}쪽]\n${chunkText.slice(0, 28000)}` }];
@@ -2410,10 +2472,10 @@ notify pgrst, 'reload schema';</pre>
             .filter(it => it.q && Array.isArray(it.options) && it.options.length === 4)
             .map(it => {
               const shuffled = shuffleQuestionOptionsFairly(it.options, it.answer);
-              return { ...it, chapter: it.chapter || `${loadedPdfName} (${cStart}~${cEnd}p)`, options: shuffled.options, answer: shuffled.answer };
+              return { ...it, chapter: it.chapter || `${currentPdfName} (${cStart}~${cEnd}p)`, options: shuffled.options, answer: shuffled.answer };
             });
           collected.push(...valid);
-          pdfBatchJob.totalExtracted = valid.length;
+          pdfBatchJob.totalExtracted += valid.length;
           // Advance 10-page cycle history
           if (info) {
             const nextVisited = info.wrapped ? [info.nextChunkIdx] : [...info.visited, info.nextChunkIdx];
@@ -2427,15 +2489,15 @@ notify pgrst, 'reload schema';</pre>
         }
         // MODE A — 1. Turbo hybrid: page classifier (skip theory) + offline parse + flash-lite vision + adaptive parallel
         else {
-          // Step 1: classify every page in range
-          document.getElementById('pdf-progress-msg').textContent = `페이지 분석 중 (${startP}~${endP}쪽)...`;
+          document.getElementById('pdf-progress-msg').textContent = `${filePrefix}OCR 진행 중`;
+          updateGlobalOcrBar(`${filePrefix}OCR 진행 중`, `누적 ${pdfBatchJob.totalExtracted}문항`, 5);
           const rangePages = [];
           for (let p = startP; p <= endP; p++) rangePages.push(p);
           const pageTexts = new Map();
           const kinds = new Map();
           for (const p of rangePages) {
             if (pdfBatchJob.aborted) break;
-            const t = await getSinglePageText(loadedPdfDoc, p);
+            const t = await getSinglePageText(currentPdfDoc, p);
             pageTexts.set(p, t);
             kinds.set(p, classifyPageByText(t));
           }
@@ -2450,8 +2512,13 @@ notify pgrst, 'reload schema';</pre>
           });
           const selectedPages = rangePages.filter(p => selectedSet.has(p));
           const skippedPages = rangePages.filter(p => !selectedSet.has(p));
-          if (logEl) logEl.textContent = `분석 완료: 처리 ${selectedPages.length}쪽 / 건너뜀 ${skippedPages.length}쪽 (건너뜀: ${formatPageRanges(skippedPages)})`;
-          if (!selectedPages.length) { showToast('문제 페이지를 찾지 못했습니다. 범위를 확인하세요.', 'wrong'); return; }
+          if (logEl) logEl.textContent = `${filePrefix}분석 완료: 처리 ${selectedPages.length}쪽 / 건너뜀 ${skippedPages.length}쪽`;
+          if (!selectedPages.length) {
+            showToast(`${currentPdfName}: 문제 페이지를 찾지 못했습니다.`, 'wrong');
+            qItem.status = 'done';
+            renderPdfFileQueue();
+            continue;
+          }
 
           const garbledSet = new Set(rangePages.filter(p => String(kinds.get(p)).endsWith('_IMG')));
           const batches = [];
@@ -2468,19 +2535,19 @@ notify pgrst, 'reload schema';</pre>
 
             if (textPages.length) {
               const text = textPages.map(p => `\n--- [PAGE ${p}] ---\n${pageTexts.get(p) || ''}`).join('');
-              const offlineParsed = parseQuestionsOfflineFromText(text, `${loadedPdfName} (${label})`);
+              const offlineParsed = parseQuestionsOfflineFromText(text, `${currentPdfName} (${label})`);
               if (offlineParsed.length) { valid.push(...offlineParsed); tags.push('오프라인'); }
               else {
                 tags.push('텍스트AI');
-                const textPrompt = `당신은 정밀 문제 추출기입니다. 아래 텍스트(${formatPageRanges(textPages)}쪽)에 실제로 인쇄된 객관식 4지선다 문제만 창작 없이 원문 그대로 JSON 배열로 추출하세요. 보기는 4개(options), 정답은 0~3(answer). 문제가 없으면 []를 반환하세요.\n\n${text.slice(0, 28000)}`;
+                const textPrompt = `당신은 정밀 문제 추출기입니다. 아래 텍스트(${formatPageRanges(textPages)}쪽)에 실제로 인쇄된 객관식 문제만 창작 없이 원문 그대로 JSON 배열로 추출하세요. 보기는 3~4개(options), 정답은 0~3(answer). 문제가 없으면 []를 반환하세요.\n\n${text.slice(0, 28000)}`;
                 const parsed = await callGeminiExtractWithEscalation([{ text: textPrompt }], schema);
                 valid.push(...(Array.isArray(parsed) ? parsed : []));
               }
             }
             if (visionPages.length) {
               tags.push('Vision');
-              const imgs = await renderPageListToBase64(loadedPdfDoc, visionPages, 1.4, 0.80);
-              const prompt = `당신은 정밀 Vision OCR 추출기입니다. 제공된 이미지(${formatPageRanges(visionPages)}쪽)에 실제로 인쇄된 객관식 4지선다 문제만 추출하세요.\n절대 규칙:\n1. 창작·의역·요약 금지: 인쇄된 문제 지문, 4개 보기(options), 정답표(answer: 0~3), 해설(explanation)을 토씨·숫자·단위 그대로 추출하세요. 보기가 1 2 3 4 / A B C D / 가 나 다 라 형태여도 순서대로 options 배열에 담으세요.\n2. 문맥 끌림·자동 보정 절대 금지: ①②③④ 각 보기는 앞뒤 보기의 단어에 끌려가지 말고 이미지 속 글자 한 자 한 자를 독립적으로 판독하세요. (예: ①·③이 '유해항력'이어도 ②가 '유도항력'이면 반드시 '유도항력'으로, '증가/감소', '이상/이하' 등 한 글자 차이를 정확히 구분)\n3. 문제가 없는 표지·목차·이론 전용 페이지는 빈 배열([])로 건너뛰세요.\n4. 정답이 해당 페이지에 없으면 가장 확실한 정답(0~3)을 표기하되, 해설란에 '(정답표 별도 확인 필요)'를 덧붙이세요.`;
+              const imgs = await renderPageListToBase64(currentPdfDoc, visionPages, 1.4, 0.80);
+              const prompt = `당신은 정밀 Vision OCR 추출기입니다. 제공된 이미지(${formatPageRanges(visionPages)}쪽)에 실제로 인쇄된 객관식 문제만 추출하세요.\n절대 규칙:\n1. 창작·의역·요약 금지: 인쇄된 문제 지문, 보기(options), 정답표(answer: 0~3), 해설(explanation)을 토씨·숫자·단위 그대로 추출하세요. 보기가 1 2 3 4 / A B C D / 가 나 다 라 형태여도 순서대로 options 배열에 담으세요.\n2. 문맥 끌림·자동 보정 절대 금지: ①②③④ 각 보기는 앞뒤 보기의 단어에 끌려가지 말고 이미지 속 글자 한 자 한 자를 독립적으로 판독하세요. (예: ①·③이 '유해항력'이어도 ②가 '유도항력'이면 반드시 '유도항력'으로, '증가/감소', '이상/이하' 등 한 글자 차이를 정확히 구분)\n3. 문제가 없는 표지·목차·이론 전용 페이지는 빈 배열([])로 건너뛰세요.\n4. 정답이 해당 페이지에 없으면 가장 확실한 정답(0~3)을 표기하되, 해설란에 '(정답표 별도 확인 필요)'를 덧붙이세요.`;
               const parts = [{ text: prompt }];
               imgs.forEach(im => { parts.push({ text: `페이지 ${im.page}:` }); parts.push({ inlineData: { mimeType: im.mimeType, data: im.data } }); });
               const parsed = await callGeminiExtractWithEscalation(parts, schema);
@@ -2491,11 +2558,11 @@ notify pgrst, 'reload schema';</pre>
             if (autoSave) {
               const savedNow = await saveBatchQuestionsImmediately(valid, targetWb);
               pdfBatchJob.totalExtracted += savedNow;
-              if (logEl) logEl.textContent = `[${tags.join('+')}] ${label} 완료 (+${savedNow}문항 저장, 누적 ${pdfBatchJob.totalExtracted}문항)`;
+              if (logEl) logEl.textContent = `${filePrefix}[${tags.join('+')}] ${label} 완료 (+${savedNow}문항 저장, 누적 ${pdfBatchJob.totalExtracted}문항)`;
             } else {
               collected.push(...valid);
               pdfBatchJob.totalExtracted += valid.length;
-              if (logEl) logEl.textContent = `[${tags.join('+')}] ${label} 완료 (+${valid.length}문항 대기열, 누적 ${pdfBatchJob.totalExtracted}문항)`;
+              if (logEl) logEl.textContent = `${filePrefix}[${tags.join('+')}] ${label} 완료 (+${valid.length}문항 대기열, 누적 ${pdfBatchJob.totalExtracted}문항)`;
             }
             completedBatches++;
             const pctNow = Math.max(5, Math.round((completedBatches / batches.length) * 100));
@@ -2512,7 +2579,6 @@ notify pgrst, 'reload schema';</pre>
           let ocrConcurrency = OCR_CONCURRENCY_START;
           let nextIdx = 0, running = 0, cleanStreak = 0, lastRateHits = geminiRateHits;
           const inflight = new Set();
-          const failedBatches = [];
           while (nextIdx < batches.length || running > 0) {
             while (pdfBatchJob.paused && !pdfBatchJob.aborted) await new Promise(r => setTimeout(r, 300));
             if (pdfBatchJob.aborted) break;
@@ -2520,7 +2586,11 @@ notify pgrst, 'reload schema';</pre>
               const b = batches[nextIdx++];
               running++;
               const task = processOneBatch(b)
-                .catch(err => { failedBatches.push(b); if (logEl) logEl.textContent = `배치 ${b[0]}~${b[b.length - 1]}쪽 실패: ${err.message}`; })
+                .catch(err => {
+                  lastFailedPdfTasks.push({ file: qItem.file, name: currentPdfName, numPages: maxP, targetWb, pages: b, error: err.message || '실패' });
+                  renderFailedPdfTasks();
+                  if (logEl) logEl.textContent = `${filePrefix}배치 ${b[0]}~${b[b.length - 1]}쪽 실패: ${err.message}`;
+                })
                 .finally(() => {
                   running--; inflight.delete(task);
                   if (geminiRateHits > lastRateHits) { lastRateHits = geminiRateHits; ocrConcurrency = Math.max(1, ocrConcurrency - 1); cleanStreak = 0; }
@@ -2536,12 +2606,11 @@ notify pgrst, 'reload schema';</pre>
             if (resumeBatch) {
               qItem.startPage = resumeBatch[0];
               document.getElementById('pdf-start-page').value = resumeBatch[0];
-              if (logEl) logEl.textContent = `사용자 중단됨 (${qItem.name} ${resumeBatch[0]}쪽부터 이어서 시작 가능)`;
+              if (logEl) logEl.textContent = `사용자 중단됨 (${currentPdfName} ${resumeBatch[0]}쪽부터 이어서 시작 가능)`;
             }
             qItem.status = 'pending';
           } else {
             document.getElementById('pdf-progress-bar').style.width = '100%';
-            if (failedBatches.length) showToast(`${qItem.name} 실패 배치 ${failedBatches.length}개: ${failedBatches.map(b => b[0] + '~' + b[b.length - 1]).join(', ')}쪽`, 'wrong');
           }
         }
 
