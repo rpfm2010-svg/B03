@@ -546,10 +546,18 @@
             </div>
 
             <details class="bg-paper-surface border border-paper-border rounded-xl px-3.5 py-2.5">
-              <summary class="text-xs font-bold text-paper-muted cursor-pointer">🔑 Gemini API 키 설정 (로컬 배포 시 선택)</summary>
-              <div class="mt-2 flex gap-2">
-                <input type="password" id="custom-api-key-input" placeholder="AIzaSy... (미입력 시 기본 환경 키 사용)" class="flex-1 min-h-[38px] px-3 bg-paper-bg border border-paper-border rounded-lg text-xs" />
-                <button type="button" onclick="saveCustomApiKey()" class="px-3 py-1.5 rounded-lg bg-paper-ink text-white text-xs font-bold">키 저장</button>
+              <summary class="text-xs font-bold text-paper-muted cursor-pointer flex items-center justify-between">
+                <span>🔑 내 Gemini API 키 설정 (PDF OCR·AI 생성 시 1회 입력)</span>
+              </summary>
+              <div class="mt-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-paper-muted">
+                  <span>기본 문제풀기·오답노트는 키가 필요 없습니다. 개인 PDF 추출 시 무료 키를 1회 저장하세요.</span>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-paper-accentTint text-paper-accent border border-paper-accent/30 font-extrabold hover:bg-paper-accent hover:text-white transition-colors">🔗 3초 무료 키 발급받기 →</a>
+                </div>
+                <div class="flex gap-2">
+                  <input type="password" id="custom-api-key-input" placeholder="AIzaSy... 붙여넣기" class="flex-1 min-h-[38px] px-3 bg-paper-bg border border-paper-border rounded-lg text-xs" />
+                  <button type="button" onclick="saveCustomApiKey()" class="px-3.5 py-1.5 rounded-lg bg-paper-ink text-white text-xs font-bold btn-tactile">키 저장</button>
+                </div>
               </div>
             </details>
 
@@ -650,27 +658,33 @@
 
       <!-- TAB 5: DB · SHARE · MANAGE -->
       <section id="view-share" class="hidden space-y-6 fade-in">
-        <div class="bg-paper-surface border-2 border-paper-accent/40 rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <span class="inline-block text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-paper-accentTint text-paper-accent mb-1">SUPABASE SDK v2 · SECURITY GUARD</span>
-              <h2 class="text-xl font-extrabold text-paper-ink">☁️ Supabase 클라우드 DB 연동</h2>
-              <p class="text-xs text-paper-muted mt-1">브라우저에는 반드시 <strong>Publishable Key(<code class="font-mono">sb_publishable_...</code>)</strong> 또는 Legacy <strong>anon public(<code class="font-mono">eyJ...</code>)</strong> 키만 입력하세요. Secret Key(<code class="font-mono">sb_secret_</code> / <code class="font-mono">service_role</code>)는 자동 차단·초기화됩니다.</p>
+              <h2 class="text-xl font-extrabold text-paper-ink">☁️ 클라우드 DB 자동 동기화</h2>
+              <p class="text-xs text-paper-muted mt-1">별도 키 입력 없이 공용 비공삼 DB에 자동 연결됩니다. 닉네임 프로필을 만들면 문제은행과 오답노트가 기기 간 자동 동기화됩니다.</p>
             </div>
-            <span id="sb-card-status-pill" class="px-3 py-1 rounded-full text-xs font-extrabold bg-paper-soft text-paper-muted border border-paper-border">미연결</span>
+            <span id="sb-card-status-pill" class="px-3 py-1 rounded-full text-xs font-extrabold bg-paper-soft text-paper-muted border border-paper-border">연결 중...</span>
           </div>
 
-          <!-- Diagnostic Box for 401 / Secret Key Guard -->
           <div id="sb-diagnostic-box" class="hidden rounded-xl border p-3.5 text-xs font-bold leading-relaxed bg-paper-wrongTint border-paper-wrong/30 text-paper-wrong"></div>
 
-          <div class="rounded-xl bg-paper-bg border border-paper-border p-4 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-extrabold text-paper-ink">1단계: 테이블 생성 및 RLS 정책 SQL</span>
-              <button type="button" onclick="copySupabaseSql()" class="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-paper-ink text-white text-xs font-extrabold btn-tactile">📋 SQL 원클릭 복사</button>
-            </div>
-            <details class="text-xs">
-              <summary class="cursor-pointer font-bold text-paper-accent">SQL 스크립트 보기</summary>
-              <pre id="supabase-sql-block" class="mt-2 p-3 rounded-xl bg-paper-ink text-[#F8F6F1] text-[11px] font-mono overflow-x-auto select-all">create table if not exists public.bigongsam_decks (
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" onclick="pullAllFromSupabase(true)" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-xs sm:text-sm btn-tactile">⬇️ 최신 문제은행·기록 불러오기</button>
+            <button type="button" onclick="pushAllLocalToSupabase()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-correctTint hover:bg-paper-correct hover:text-white border border-paper-correct/30 text-paper-correct font-extrabold text-xs sm:text-sm transition-colors btn-tactile">⬆️ 내 로컬 데이터 클라우드 업로드</button>
+          </div>
+
+          <details class="rounded-xl bg-paper-bg border border-paper-border p-3.5 space-y-3">
+            <summary class="cursor-pointer text-xs font-bold text-paper-muted">⚙️ 관리자용 Supabase DB 고급 설정 (직접 변경 시에만 열기)</summary>
+            <div class="pt-3 space-y-3">
+              <div class="rounded-xl bg-paper-surface border border-paper-border p-3.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-extrabold text-paper-ink">테이블 생성 및 RLS/GRANT SQL</span>
+                  <button type="button" onclick="copySupabaseSql()" class="min-h-[34px] px-3 py-1 rounded-lg bg-paper-ink text-white text-xs font-extrabold btn-tactile">📋 SQL 복사</button>
+                </div>
+                <details class="text-xs">
+                  <summary class="cursor-pointer font-bold text-paper-accent">SQL 스크립트 보기</summary>
+                  <pre id="supabase-sql-block" class="mt-2 p-3 rounded-xl bg-paper-ink text-[#F8F6F1] text-[11px] font-mono overflow-x-auto select-all">create table if not exists public.bigongsam_decks (
   code text primary key, name text not null, book_title text default '',
   spine_color text default '#E86A33', badge_bg text default '#FDF0E9',
   badge_text text default '#C8521E', is_builtin boolean default false, created_at timestamptz default now()
@@ -700,30 +714,25 @@ create policy "Public access questions" on public.bigongsam_questions for all us
 drop policy if exists "Public access progress" on public.bigongsam_progress;
 create policy "Public access progress" on public.bigongsam_progress for all using (true) with check (true);
 notify pgrst, 'reload schema';</pre>
-            </details>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-paper-muted mb-1">2단계: Project URL</label>
-              <input type="url" id="sb-url-input" placeholder="https://xxxx.supabase.co" class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-xs font-mono" />
+                </details>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-paper-muted mb-1">Project URL</label>
+                  <input type="url" id="sb-url-input" placeholder="https://xxxx.supabase.co" class="w-full min-h-[40px] px-3 bg-paper-surface border border-paper-border rounded-xl text-xs font-mono" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-paper-muted mb-1">Publishable Key</label>
+                  <input type="password" id="sb-key-input" placeholder="sb_publishable_..." class="w-full min-h-[40px] px-3 bg-paper-surface border border-paper-border rounded-xl text-xs font-mono" />
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="connectAndTestSupabase()" class="flex-1 min-h-[42px] px-4 rounded-xl bg-paper-ink text-white font-extrabold text-xs btn-tactile">🔌 연결 테스트 &amp; 저장</button>
+                <button type="button" onclick="purgeSecretKeysAndResetSupabase(true)" class="min-h-[42px] px-3 rounded-xl border border-paper-wrong/40 bg-paper-wrongTint text-paper-wrong font-bold text-xs btn-tactile">🧹 기본값 복원</button>
+                <button type="button" onclick="disconnectSupabase()" class="min-h-[42px] px-3 rounded-xl border border-paper-border bg-paper-surface text-paper-muted font-bold text-xs btn-tactile">연결 해제</button>
+              </div>
             </div>
-            <div>
-              <label class="block text-xs font-bold text-paper-muted mb-1">Publishable Key 또는 Legacy anon public Key</label>
-              <input type="password" id="sb-key-input" placeholder="sb_publishable_... 또는 eyJ..." class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-xs font-mono" />
-            </div>
-          </div>
-
-          <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="connectAndTestSupabase()" class="flex-1 min-h-[46px] px-4 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-xs sm:text-sm btn-tactile">🔌 SDK v2 연결 테스트 &amp; 동기화</button>
-            <button type="button" onclick="purgeSecretKeysAndResetSupabase(true)" class="min-h-[46px] px-3.5 rounded-xl border border-paper-wrong/40 bg-paper-wrongTint text-paper-wrong font-extrabold text-xs btn-tactile">🧹 잔류 Secret Key 삭제·초기화</button>
-            <button type="button" onclick="disconnectSupabase()" class="min-h-[46px] px-3.5 rounded-xl border border-paper-border bg-paper-soft text-paper-muted font-bold text-xs btn-tactile">연결 해제</button>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-paper-border">
-            <button type="button" onclick="pushAllLocalToSupabase()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-correctTint hover:bg-paper-correct hover:text-white border border-paper-correct/30 text-paper-correct font-extrabold text-xs sm:text-sm transition-colors btn-tactile">⬆️ 로컬 데이터 Supabase 일괄 업로드</button>
-            <button type="button" onclick="pullAllFromSupabase(true)" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-bg hover:bg-paper-soft border border-paper-border text-paper-ink font-extrabold text-xs sm:text-sm btn-tactile">⬇️ Supabase 최신 데이터 새로고침</button>
-          </div>
+          </details>
         </div>
 
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
@@ -829,9 +838,12 @@ notify pgrst, 'reload schema';</pre>
     let activeNickname = null;
     let currentTab = 'home';
 
+    const DEFAULT_SUPABASE_URL = 'https://ldfikboozrcibrudtaco.supabase.co';
+    const DEFAULT_SUPABASE_KEY = 'sb_publishable_bUkPu31aRVTVScsB0FaApg_gM_XCJca';
+
     let supabaseClient = null;
     let supabaseConnected = false;
-    let supabaseConfig = { url: '', anonKey: '' };
+    let supabaseConfig = { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_KEY };
 
     let quizConfig = { subjects: ['LAW', 'NAV', 'WX', 'THEORY', 'AIM'], count: 10, filter: 'ALL', mode: 'IMMEDIATE' };
     let quizSession = { active: false, finished: false, mode: 'IMMEDIATE', questions: [], index: 0, choices: {}, revealed: {}, graded: {}, missedRound: [] };
@@ -946,15 +958,15 @@ notify pgrst, 'reload schema';</pre>
       } catch (e) {}
       supabaseClient = null;
       supabaseConnected = false;
-      supabaseConfig = { url: '', anonKey: '' };
+      supabaseConfig = { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_KEY };
       const urlEl = document.getElementById('sb-url-input');
       const keyEl = document.getElementById('sb-key-input');
-      if (urlEl) urlEl.value = '';
-      if (keyEl) keyEl.value = '';
+      if (urlEl) urlEl.value = supabaseConfig.url;
+      if (keyEl) keyEl.value = supabaseConfig.anonKey;
       updateCloudBadgeUI();
       if (showMsg) {
-        setDiagnosticMessage('잔류 Secret Key 및 Supabase 설정을 초기화했습니다. Publishable Key(sb_publishable_...) 또는 Legacy anon public(eyJ...) 키만 입력하세요.', 'success');
-        showToast('잔류 Secret Key를 삭제하고 초기화했습니다.', 'info');
+        initSupabaseFromSavedConfig();
+        showToast('기본 공용 클라우드 DB 설정으로 복원하고 재연결했습니다.', 'success');
       }
     }
 
@@ -981,14 +993,18 @@ notify pgrst, 'reload schema';</pre>
           const parsed = JSON.parse(rawSb);
           if (isSecretOrServiceKey(parsed.anonKey)) {
             purgeSecretKeysAndResetSupabase(false);
-            setDiagnosticMessage('보안 차단: 저장소에 있던 Secret Key를 자동 삭제했습니다. Publishable Key 또는 anon public 키를 입력해주세요.', 'error');
-          } else {
+          } else if (parsed.url && parsed.anonKey) {
             supabaseConfig = parsed;
-            if (supabaseConfig.url) document.getElementById('sb-url-input').value = supabaseConfig.url;
-            if (supabaseConfig.anonKey) document.getElementById('sb-key-input').value = supabaseConfig.anonKey;
           }
         }
       } catch (e) {}
+      if (!supabaseConfig.url || !supabaseConfig.anonKey) {
+        supabaseConfig = { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_KEY };
+      }
+      const sbUrlEl = document.getElementById('sb-url-input');
+      const sbKeyEl = document.getElementById('sb-key-input');
+      if (sbUrlEl) sbUrlEl.value = supabaseConfig.url;
+      if (sbKeyEl) sbKeyEl.value = supabaseConfig.anonKey;
       quizConfig.subjects = getAllWorkbookList().map(w => w.code);
       try {
         const sess = sessionStorage.getItem(STORAGE_SESSION_KEY);
