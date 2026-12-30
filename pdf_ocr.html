@@ -466,12 +466,21 @@
 
           <div id="pdf-dropzone" ondragover="handlePdfDragOver(event)" ondragleave="handlePdfDragLeave(event)" ondrop="handlePdfDrop(event)"
             class="rounded-2xl border-2 border-dashed border-paper-border hover:border-paper-accent bg-paper-bg p-5 text-center transition-colors">
-            <p class="text-sm font-extrabold text-paper-ink mb-1" id="pdf-file-title">PDF 파일을 이곳에 끌어놓거나 선택하세요</p>
-            <p class="text-xs text-paper-muted mb-3.5" id="pdf-file-subtitle">원본 PDF는 서버나 기기에 복사되지 않고 메모리에서만 처리됩니다.</p>
+            <p class="text-sm font-extrabold text-paper-ink mb-1" id="pdf-file-title">PDF 파일(여러 개 동시 선택 가능)을 끌어놓거나 선택하세요</p>
+            <p class="text-xs text-paper-muted mb-3.5" id="pdf-file-subtitle">5권을 한꺼번에 올리면 과목별 자동 매칭 후 6배치 고속 병렬로 연속 처리합니다.</p>
             <label class="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white text-xs sm:text-sm font-extrabold cursor-pointer shadow-sm btn-tactile">
-              <span>📁 PDF 파일 선택하기</span>
-              <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" onchange="handlePdfFileSelect(event)" class="hidden" />
+              <span>📁 PDF 파일 선택 (다중 선택 가능)</span>
+              <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" multiple onchange="handlePdfFileSelect(event)" class="hidden" />
             </label>
+          </div>
+
+          <!-- Multi-PDF Queue List -->
+          <div id="pdf-queue-wrap" class="hidden rounded-2xl bg-paper-bg border border-paper-border p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-paper-ink">📚 업로드 대기열 (<span id="pdf-queue-count">0</span>개 파일)</span>
+              <button type="button" onclick="clearPdfFileQueue()" class="px-2.5 py-1 rounded-lg bg-paper-surface hover:bg-paper-soft border border-paper-border text-[11px] font-bold text-paper-muted">목록 비우기</button>
+            </div>
+            <div id="pdf-queue-list" class="space-y-2"></div>
           </div>
 
           <div class="space-y-4 bg-paper-bg border border-paper-border rounded-2xl p-4 sm:p-5">
@@ -834,8 +843,9 @@ notify pgrst, 'reload schema';</pre>
     let loadedPdfFingerprint = '';
     const PDF_CHUNK_SIZE = 10;
     const OCR_BATCH_PAGES = 6;
-    const OCR_CONCURRENCY_START = 3;
-    const OCR_CONCURRENCY_MAX = 4;
+    const OCR_CONCURRENCY_START = 5;
+    const OCR_CONCURRENCY_MAX = 6;
+    let pdfFileQueue = [];
 
     let pdfConfig = { mainCategory: 'MODE_A', subEngineA: 'A_VISION_BATCH', chunkStrategyB: 'AUTO_CYCLE', genCount: 10 };
     let pdfBatchJob = { running: false, paused: false, aborted: false, totalExtracted: 0 };
@@ -1720,24 +1730,119 @@ notify pgrst, 'reload schema';</pre>
     function setPdfGenCount(n) { pdfConfig.genCount = n; renderPdfTabState(); }
     function setPdfRangeToAll() { if (loadedPdfDoc) document.getElementById('pdf-end-page').value = loadedPdfDoc.numPages; }
     function saveCustomApiKey() { const k = document.getElementById('custom-api-key-input').value.trim(); if (k) localStorage.setItem(STORAGE_GEMINI_KEY, k); else localStorage.removeItem(STORAGE_GEMINI_KEY); showToast('API 키 설정 저장됨', 'success'); }
+    function guessWorkbookCodeFromFilename(filename) {
+      const f = String(filename || '').toLowerCase();
+      if (f.includes('법규') || f.includes('law')) return 'LAW';
+      if (f.includes('항법') || f.includes('nav')) return 'NAV';
+      if (f.includes('기상') || f.includes('wx') || f.includes('weather')) return 'WX';
+      if (f.includes('이론') || f.includes('theory')) return 'THEORY';
+      if (f.includes('관제') || f.includes('aim') || f.includes('비행정보')) return 'AIM';
+      return document.getElementById('pdf-pre-workbook')?.value || 'THEORY';
+    }
+
+    function renderPdfFileQueue() {
+      const wrap = document.getElementById('pdf-queue-wrap');
+      const listEl = document.getElementById('pdf-queue-list');
+      const cntEl = document.getElementById('pdf-queue-count');
+      if (!wrap || !listEl) return;
+      if (!pdfFileQueue.length) { wrap.classList.add('hidden'); return; }
+      wrap.classList.remove('hidden');
+      if (cntEl) cntEl.textContent = pdfFileQueue.length;
+      const allWbs = getAllWorkbookList();
+      listEl.innerHTML = pdfFileQueue.map((item, idx) => {
+        const statusCls = item.status === 'done'
+          ? 'bg-paper-correctTint text-paper-correct'
+          : (item.status === 'running' ? 'bg-paper-accentTint text-paper-accent' : (item.status === 'error' ? 'bg-paper-wrongTint text-paper-wrong' : 'bg-paper-soft text-paper-muted'));
+        const statusTxt = item.status === 'done'
+          ? `완료 (+${item.extracted || 0})`
+          : (item.status === 'running' ? '진행 중...' : (item.status === 'error' ? '오류' : '대기'));
+        return `
+          <div class="rounded-xl bg-paper-surface border ${item.status === 'running' ? 'border-paper-accent ring-1 ring-paper-accent/30' : 'border-paper-border'} p-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${statusCls}">${statusTxt}</span>
+              <span class="text-xs font-extrabold text-paper-ink truncate" title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</span>
+              <span class="text-[11px] text-paper-muted shrink-0">(${item.numPages}쪽)</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <select onchange="pdfFileQueue[${idx}].targetWb=this.value; if(pdfFileQueue.length===1) syncPdfTargetWorkbook(this.value);" class="min-h-[30px] px-2 bg-paper-bg border border-paper-border rounded-lg text-[11px] font-bold">
+                ${allWbs.map(w => `<option value="${escapeHtml(w.code)}" ${item.targetWb === w.code ? 'selected' : ''}>${escapeHtml(w.name)}</option>`).join('')}
+              </select>
+              <input type="number" min="1" max="${item.numPages}" value="${item.startPage}" onchange="pdfFileQueue[${idx}].startPage=Math.max(1,Math.min(${item.numPages},Number(this.value)||1)); if(pdfFileQueue.length===1) document.getElementById('pdf-start-page').value=pdfFileQueue[${idx}].startPage;" class="w-12 min-h-[30px] px-1 text-center bg-paper-bg border border-paper-border rounded-lg text-[11px] font-bold" />
+              <span class="text-[11px] text-paper-muted">~</span>
+              <input type="number" min="1" max="${item.numPages}" value="${item.endPage}" onchange="pdfFileQueue[${idx}].endPage=Math.max(1,Math.min(${item.numPages},Number(this.value)||${item.numPages})); if(pdfFileQueue.length===1) document.getElementById('pdf-end-page').value=pdfFileQueue[${idx}].endPage;" class="w-12 min-h-[30px] px-1 text-center bg-paper-bg border border-paper-border rounded-lg text-[11px] font-bold" />
+              <button type="button" onclick="removePdfQueueItem(${idx})" class="px-2 py-1 rounded-lg bg-paper-soft hover:bg-paper-wrongTint hover:text-paper-wrong text-[11px] font-bold">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function removePdfQueueItem(idx) {
+      if (pdfBatchJob.running) { showToast('작업 중에는 목록을 수정할 수 없습니다.', 'info'); return; }
+      pdfFileQueue.splice(idx, 1);
+      renderPdfFileQueue();
+    }
+
+    function clearPdfFileQueue() {
+      if (pdfBatchJob.running) { showToast('작업 중에는 목록을 비울 수 없습니다.', 'info'); return; }
+      pdfFileQueue = [];
+      loadedPdfDoc = null;
+      document.getElementById('pdf-file-title').textContent = 'PDF 파일(여러 개 동시 선택 가능)을 끌어놓거나 선택하세요';
+      document.getElementById('pdf-page-count-badge').textContent = '파일 대기 중';
+      renderPdfFileQueue();
+    }
+
     function handlePdfDragOver(e) { e.preventDefault(); }
     function handlePdfDragLeave(e) { e.preventDefault(); }
-    function handlePdfDrop(e) { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) loadPdfDocumentFile(f); }
-    function handlePdfFileSelect(e) { const f = e.target.files?.[0]; if (f) loadPdfDocumentFile(f); }
-
-    async function loadPdfDocumentFile(file) {
-      if (!window.pdfjsLib) { showToast('PDF.js 로드 실패', 'wrong'); return; }
-      const buf = await file.arrayBuffer();
-      loadedPdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
-      loadedPdfName = file.name.replace(/\.pdf$/i, '');
-      loadedPdfFingerprint = `${loadedPdfName}_${loadedPdfDoc.numPages}p`;
-      document.getElementById('pdf-file-title').textContent = `📄 ${file.name}`;
-      document.getElementById('pdf-page-count-badge').textContent = `총 ${loadedPdfDoc.numPages}쪽`;
-      document.getElementById('pdf-start-page').value = 1;
-      document.getElementById('pdf-end-page').value = loadedPdfDoc.numPages;
-      updatePdfChunkStatusLabel();
-      showToast(`${file.name} 로드 완료 (총 ${loadedPdfDoc.numPages}쪽)`, 'success');
+    function handlePdfDrop(e) {
+      e.preventDefault();
+      const files = Array.from(e.dataTransfer?.files || []).filter(f => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf');
+      if (files.length) addPdfFilesToQueue(files);
     }
+    function handlePdfFileSelect(e) {
+      const files = Array.from(e.target.files || []);
+      if (files.length) addPdfFilesToQueue(files);
+      e.target.value = '';
+    }
+
+    async function addPdfFilesToQueue(files) {
+      if (!window.pdfjsLib) { showToast('PDF.js 로드 실패', 'wrong'); return; }
+      for (const file of files) {
+        try {
+          const buf = await file.arrayBuffer();
+          const doc = await window.pdfjsLib.getDocument({ data: buf }).promise;
+          const targetWb = guessWorkbookCodeFromFilename(file.name);
+          pdfFileQueue.push({
+            id: `QPDF-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            file,
+            name: file.name.replace(/\.pdf$/i, ''),
+            numPages: doc.numPages,
+            startPage: 1,
+            endPage: doc.numPages,
+            targetWb,
+            status: 'pending',
+            extracted: 0
+          });
+          loadedPdfDoc = doc;
+          loadedPdfName = file.name.replace(/\.pdf$/i, '');
+          loadedPdfFingerprint = `${loadedPdfName}_${doc.numPages}p`;
+          document.getElementById('pdf-page-count-badge').textContent = `총 ${doc.numPages}쪽`;
+          document.getElementById('pdf-start-page').value = 1;
+          document.getElementById('pdf-end-page').value = doc.numPages;
+          syncPdfTargetWorkbook(targetWb);
+        } catch (err) {
+          showToast(`${file.name} 로드 실패: ${err.message}`, 'wrong');
+        }
+      }
+      document.getElementById('pdf-file-title').textContent = pdfFileQueue.length === 1
+        ? `📄 ${pdfFileQueue[0].file.name}`
+        : `📚 ${pdfFileQueue.length}개 PDF 대기열 준비 완료`;
+      renderPdfFileQueue();
+      updatePdfChunkStatusLabel();
+      showToast(`${files.length}개 PDF 추가됨 (총 ${pdfFileQueue.length}개 대기열)`, 'success');
+    }
+
+    async function loadPdfDocumentFile(file) { await addPdfFilesToQueue([file]); }
 
     async function extractTextFromPdfPages(pdfDoc, startP, endP) {
       let fullText = '';
@@ -1913,7 +2018,7 @@ notify pgrst, 'reload schema';</pre>
       return cachedGeminiModelList.filter(m => !deadGeminiModels.has(m));
     }
 
-    async function renderPageListToBase64(pdfDoc, pages, scale = 1.2, quality = 0.72) {
+    async function renderPageListToBase64(pdfDoc, pages, scale = 1.4, quality = 0.80) {
       const imgs = [];
       for (const p of pages) {
         const page = await pdfDoc.getPage(p);
@@ -1921,7 +2026,13 @@ notify pgrst, 'reload schema';</pre>
         const canvas = document.createElement('canvas');
         canvas.width = vp.width; canvas.height = vp.height;
         await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-        imgs.push({ page: p, mimeType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', quality).split(',')[1] });
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        let mimeType = 'image/webp';
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+          mimeType = 'image/jpeg';
+        }
+        imgs.push({ page: p, mimeType, data: dataUrl.split(',')[1] });
         canvas.width = 0; canvas.height = 0;
       }
       return imgs;
@@ -2087,19 +2198,30 @@ notify pgrst, 'reload schema';</pre>
     }
 
     async function runPdfLearningProcess() {
-      if (!loadedPdfDoc) { showToast('PDF 파일을 먼저 선택하세요.', 'wrong'); return; }
+      if (!pdfFileQueue.length && !loadedPdfDoc) { showToast('PDF 파일을 먼저 선택하세요.', 'wrong'); return; }
       if (pdfBatchJob.running) { showToast('이미 작업이 진행 중입니다.', 'info'); return; }
-      const maxP = loadedPdfDoc.numPages;
-      const startP = Math.max(1, Math.min(maxP, parseInt(document.getElementById('pdf-start-page').value, 10) || 1));
-      const endP = Math.max(startP, Math.min(maxP, parseInt(document.getElementById('pdf-end-page').value, 10) || maxP));
-      const targetWb = document.getElementById('pdf-pre-workbook').value;
       const autoSave = document.getElementById('pdf-auto-save-toggle').checked;
       const logEl = document.getElementById('pdf-batch-log');
       const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: { chapter: { type: 'STRING' }, q: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } }, answer: { type: 'INTEGER' }, explanation: { type: 'STRING' } }, required: ['q', 'options', 'answer', 'explanation'] } };
 
+      // Sync single-file inputs into queue if only 1 file is loaded
+      if (pdfFileQueue.length === 1) {
+        const q0 = pdfFileQueue[0];
+        q0.startPage = Math.max(1, Math.min(q0.numPages, parseInt(document.getElementById('pdf-start-page').value, 10) || 1));
+        q0.endPage = Math.max(q0.startPage, Math.min(q0.numPages, parseInt(document.getElementById('pdf-end-page').value, 10) || q0.numPages));
+        q0.targetWb = document.getElementById('pdf-pre-workbook').value;
+        q0.status = 'pending';
+      }
+      const pendingItems = pdfFileQueue.filter(it => it.status !== 'done');
+      if (!pendingItems.length) {
+        // Reset all statuses if user clicks start again after completion
+        pdfFileQueue.forEach(it => { it.status = 'pending'; it.extracted = 0; });
+      }
+      const workQueue = pdfFileQueue.filter(it => it.status !== 'done');
+
       pdfBatchJob = { running: true, paused: false, aborted: false, totalExtracted: 0 };
       acquireOcrWakeLock();
-      updateGlobalOcrBar('PDF 처리 시작 중...', '0문항', 5);
+      updateGlobalOcrBar(`대기열 ${workQueue.length}개 PDF 시작 중...`, '0문항', 5);
       document.getElementById('btn-batch-pause').classList.remove('hidden');
       document.getElementById('btn-batch-stop').classList.remove('hidden');
       document.getElementById('pdf-progress-wrap').classList.remove('hidden');
@@ -2108,6 +2230,23 @@ notify pgrst, 'reload schema';</pre>
       const collected = [];
 
       try {
+        for (let qIdx = 0; qIdx < workQueue.length; qIdx++) {
+          if (pdfBatchJob.aborted) break;
+          const qItem = workQueue[qIdx];
+          qItem.status = 'running';
+          qItem.extracted = 0;
+          renderPdfFileQueue();
+
+          const buf = await qItem.file.arrayBuffer();
+          loadedPdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
+          loadedPdfName = qItem.name;
+          loadedPdfFingerprint = `${loadedPdfName}_${loadedPdfDoc.numPages}p`;
+          const maxP = loadedPdfDoc.numPages;
+          const startP = Math.max(1, Math.min(maxP, qItem.startPage || 1));
+          const endP = Math.max(startP, Math.min(maxP, qItem.endPage || maxP));
+          const targetWb = qItem.targetWb || document.getElementById('pdf-pre-workbook').value;
+          const filePrefix = workQueue.length > 1 ? `[${qIdx + 1}/${workQueue.length}권 ${qItem.name}] ` : '';
+          const beforeCount = pdfBatchJob.totalExtracted;
         // MODE A — 2. Offline Text Parser
         if (pdfConfig.mainCategory === 'MODE_A' && pdfConfig.subEngineA === 'A_OFFLINE') {
           document.getElementById('pdf-progress-msg').textContent = `오프라인 텍스트 추출 중 (${startP}~${endP}쪽)...`;
@@ -2248,7 +2387,7 @@ notify pgrst, 'reload schema';</pre>
             }
             completedBatches++;
             const pctNow = Math.max(5, Math.round((completedBatches / batches.length) * 100));
-            const msgNow = `OCR 진행 중 (${completedBatches}/${batches.length} 배치 · ${cachedWorkingGeminiModel || 'AI'})`;
+            const msgNow = `${filePrefix}OCR 진행 (${completedBatches}/${batches.length} 배치 · ${cachedWorkingGeminiModel || 'AI'})`;
             const statsNow = `누적 ${pdfBatchJob.totalExtracted}문항`;
             document.getElementById('pdf-progress-msg').textContent = msgNow;
             document.getElementById('pdf-progress-bar').style.width = `${pctNow}%`;
@@ -2282,12 +2421,24 @@ notify pgrst, 'reload schema';</pre>
           await Promise.allSettled([...inflight]);
           if (pdfBatchJob.aborted) {
             const resumeBatch = batches[Math.max(0, nextIdx - 1)];
-            if (resumeBatch) { document.getElementById('pdf-start-page').value = resumeBatch[0]; if (logEl) logEl.textContent = `사용자 중단됨 (${resumeBatch[0]}쪽부터 이어서 시작 가능)`; }
+            if (resumeBatch) {
+              qItem.startPage = resumeBatch[0];
+              document.getElementById('pdf-start-page').value = resumeBatch[0];
+              if (logEl) logEl.textContent = `사용자 중단됨 (${qItem.name} ${resumeBatch[0]}쪽부터 이어서 시작 가능)`;
+            }
+            qItem.status = 'pending';
           } else {
             document.getElementById('pdf-progress-bar').style.width = '100%';
-            if (failedBatches.length) showToast(`실패 배치 ${failedBatches.length}개: ${failedBatches.map(b => b[0] + '~' + b[b.length - 1]).join(', ')}쪽은 범위를 지정해 다시 실행하세요.`, 'wrong');
+            if (failedBatches.length) showToast(`${qItem.name} 실패 배치 ${failedBatches.length}개: ${failedBatches.map(b => b[0] + '~' + b[b.length - 1]).join(', ')}쪽`, 'wrong');
           }
         }
+
+          if (!pdfBatchJob.aborted) {
+            qItem.extracted = pdfBatchJob.totalExtracted - beforeCount;
+            qItem.status = 'done';
+          }
+          renderPdfFileQueue();
+        } // end workQueue loop
 
         if (collected.length) {
           pdfExtractedItems = collected.map(x => ({ ...x, selected: true }));
