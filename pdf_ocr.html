@@ -1,0 +1,2424 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#F8F6F1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="비공삼" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>비공삼 — 항공종사자 클라우드 문제은행 · PDF OCR · 오답노트</title>
+  <!-- Pretendard & Noto Sans KR -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- PDF.js 3.11 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: {
+              bg: '#F8F6F1',
+              surface: '#FFFFFF',
+              soft: '#F2EFE9',
+              border: '#E5DFD3',
+              ink: '#23211E',
+              muted: '#6E6A63',
+              accent: '#E86A33',
+              accentHover: '#D45A24',
+              accentTint: '#FDF0E9',
+              correct: '#2E7D5B',
+              correctTint: '#EBF5F0',
+              wrong: '#C94A38',
+              wrongTint: '#FBECE9'
+            }
+          },
+          fontFamily: {
+            sans: ['Pretendard', '"Noto Sans KR"', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif']
+          },
+          boxShadow: {
+            paper: '0 2px 10px rgba(35, 33, 30, 0.04), 0 1px 2px rgba(35, 33, 30, 0.03)',
+            paperHover: '0 8px 22px rgba(35, 33, 30, 0.08), 0 2px 5px rgba(35, 33, 30, 0.04)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { word-break: keep-all; -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #F8F6F1;
+      color: #23211E;
+      font-family: 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F2EFE9; }
+    ::-webkit-scrollbar-thumb { background: #D5CEC0; border-radius: 9999px; }
+    .btn-tactile {
+      transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-tactile:active { transform: scale(0.985); }
+    .book-spine { position: relative; overflow: hidden; }
+    .book-spine::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 6px;
+      background: var(--spine-color, #E86A33);
+    }
+    .fade-in { animation: fadeIn 0.2s ease-out forwards; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-paper-accentTint selection:text-paper-accent">
+
+  <!-- Global Error Boundary Fallback (Prevents blank yellow screen) -->
+  <div id="fatal-error-banner" class="hidden fixed inset-x-0 top-0 z-[100] bg-paper-wrong text-white px-4 py-3 text-xs sm:text-sm font-bold shadow-lg flex items-center justify-between gap-3">
+    <span id="fatal-error-text">화면 초기화 중 오류가 발생했습니다.</span>
+    <button type="button" onclick="location.reload()" class="px-3 py-1 rounded-lg bg-white text-paper-wrong text-xs font-extrabold shrink-0">새로고침</button>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-md px-4"></div>
+
+  <!-- PIN Modal -->
+  <div id="pin-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-paper-surface border border-paper-border rounded-2xl shadow-paperHover w-full max-w-sm p-6 fade-in">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-paper-ink" id="pin-modal-title">프로필 잠금 확인</h3>
+        <button type="button" onclick="closePinModal()" class="p-1.5 rounded-lg text-paper-muted hover:bg-paper-soft">✕</button>
+      </div>
+      <p class="text-sm text-paper-muted mb-4">설정된 4자리 PIN 번호를 입력해주세요.</p>
+      <input type="password" id="pin-modal-input" maxlength="4" inputmode="numeric" placeholder="••••"
+        class="w-full text-center tracking-[0.6em] text-xl font-bold bg-paper-bg border border-paper-border rounded-xl px-4 py-3 mb-2 focus:outline-none focus:border-paper-accent" />
+      <p id="pin-modal-error" class="text-xs text-paper-wrong min-h-[18px] mb-3"></p>
+      <div class="flex gap-2">
+        <button type="button" onclick="closePinModal()" class="flex-1 min-h-[44px] rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-semibold text-sm btn-tactile">취소</button>
+        <button type="button" onclick="confirmPinModal()" class="flex-1 min-h-[44px] rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-semibold text-sm btn-tactile">입장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create / Edit Workbook Modal -->
+  <div id="workbook-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-paper-surface border border-paper-border rounded-2xl shadow-paperHover w-full max-w-md p-6 fade-in">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-extrabold text-paper-ink" id="wb-modal-title">새 문제집 만들기</h3>
+        <button type="button" onclick="closeWorkbookModal()" class="p-1.5 rounded-lg text-paper-muted hover:bg-paper-soft">✕</button>
+      </div>
+      <p class="text-xs text-paper-muted mb-4">원하는 이름으로 맞춤 문제집을 만드세요. Supabase 연결 시 클라우드에도 자동 동기화됩니다.</p>
+      <form onsubmit="handleWorkbookModalSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-paper-muted mb-1.5">문제집 이름 *</label>
+          <input type="text" id="wb-modal-name" required maxlength="28" placeholder="예: 내 문제, 비행이론 모의고사, 약점 정리"
+            class="w-full min-h-[44px] px-3.5 bg-paper-bg border border-paper-border rounded-xl text-sm font-bold text-paper-ink focus:outline-none focus:border-paper-accent" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-paper-muted mb-1.5">설명 / 부제 (선택)</label>
+          <input type="text" id="wb-modal-desc" maxlength="45" placeholder="예: 내가 직접 정리한 핵심 기출 모음"
+            class="w-full min-h-[42px] px-3.5 bg-paper-bg border border-paper-border rounded-xl text-xs text-paper-ink focus:outline-none focus:border-paper-accent" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-paper-muted mb-2">표지 태그 색상</label>
+          <div id="wb-color-picker" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeWorkbookModal()" class="flex-1 min-h-[44px] rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-bold text-sm btn-tactile">취소</button>
+          <button type="submit" class="flex-1 min-h-[44px] rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-sm btn-tactile" id="wb-modal-submit-btn">문제집 생성</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-paper-surface border border-paper-border rounded-2xl shadow-paperHover w-full max-w-sm p-6 fade-in">
+      <h3 class="text-lg font-bold text-paper-ink mb-2" id="confirm-modal-title">확인</h3>
+      <p class="text-sm text-paper-muted mb-5 leading-relaxed" id="confirm-modal-desc"></p>
+      <div class="flex gap-2">
+        <button type="button" onclick="closeConfirmModal()" class="flex-1 min-h-[44px] rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-semibold text-sm btn-tactile">취소</button>
+        <button type="button" id="confirm-modal-ok" class="flex-1 min-h-[44px] rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-semibold text-sm btn-tactile">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 1. LOGIN SCREEN ==================== -->
+  <main id="login-screen" class="flex-1 flex flex-col items-center justify-center px-4 py-10">
+    <div class="w-full max-w-md">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-paper-accent text-white shadow-paper mb-3">
+          <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+          </svg>
+        </div>
+        <div class="flex items-center justify-center gap-2 mb-2">
+          <span class="px-3 py-0.5 rounded-full bg-paper-accentTint text-paper-accent text-[11px] font-extrabold border border-paper-accent/20">LOCAL PWA · SUPABASE SDK v2</span>
+          <span id="login-cloud-pill" class="px-2.5 py-0.5 rounded-full bg-paper-soft text-paper-muted text-[11px] font-bold border border-paper-border">로컬 단독 모드</span>
+        </div>
+        <h1 class="text-3xl font-extrabold tracking-tight text-paper-ink">비공삼</h1>
+        <p class="text-sm text-paper-muted mt-1">항공종사자 클라우드 문제은행 · PDF OCR · 오답노트</p>
+      </div>
+
+      <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 shadow-paper mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-paper-muted">저장된 프로필 (원탭 입장)</span>
+          <button type="button" onclick="quickDemoLogin()" class="text-xs font-bold text-paper-accent hover:underline">김조종 빠른 시작 →</button>
+        </div>
+        <div id="saved-profiles-list" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <div class="bg-paper-surface border border-paper-border rounded-2xl p-6 shadow-paper">
+        <h2 class="text-base font-bold text-paper-ink mb-4">새 프로필 생성 또는 이어하기</h2>
+        <form id="login-form" onsubmit="handleLoginSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-paper-muted mb-1.5" for="login-nickname">닉네임 <span class="text-paper-accent">*</span></label>
+            <input id="login-nickname" type="text" required maxlength="16" placeholder="예: 김조종, 스터디원A"
+              class="w-full min-h-[46px] bg-paper-bg border border-paper-border rounded-xl px-3.5 py-2.5 text-sm font-medium text-paper-ink focus:outline-none focus:border-paper-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-paper-muted mb-1.5" for="login-pin">4자리 PIN 번호 <span class="font-normal">(선택)</span></label>
+            <input id="login-pin" type="password" maxlength="4" inputmode="numeric" placeholder="미입력 시 바로 입장"
+              class="w-full min-h-[46px] bg-paper-bg border border-paper-border rounded-xl px-3.5 py-2.5 text-sm font-medium text-paper-ink focus:outline-none focus:border-paper-accent" />
+          </div>
+          <button type="submit" class="w-full min-h-[48px] rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-bold text-sm shadow-sm btn-tactile">
+            학습 시작하기 →
+          </button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 2. APP SHELL ==================== -->
+  <div id="app-shell" class="hidden flex-1 flex flex-col pb-24 md:pb-12">
+    <header class="sticky top-0 z-30 bg-paper-bg/95 backdrop-blur-md border-b border-paper-border">
+      <div class="max-w-[960px] mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="switchTab('home')" class="flex items-center gap-2 text-left group">
+            <div class="w-9 h-9 rounded-xl bg-paper-accent text-white flex items-center justify-center shadow-sm group-hover:bg-paper-accentHover">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+            </div>
+            <span class="font-extrabold text-lg tracking-tight text-paper-ink">비공삼</span>
+          </button>
+          <button type="button" onclick="switchTab('share')" id="header-cloud-badge" title="클릭하여 Supabase DB 설정 열기"
+            class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1.5 btn-tactile bg-paper-soft border-paper-border text-paper-muted">
+            <span id="header-cloud-dot" class="w-2 h-2 rounded-full bg-paper-muted"></span>
+            <span id="header-cloud-text">☁️ 로컬 단독 모드</span>
+          </button>
+        </div>
+
+        <nav class="hidden md:flex items-center bg-paper-soft p-1 rounded-xl border border-paper-border">
+          <button type="button" onclick="switchTab('home')" data-nav="home" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-bold transition-all">홈·문제풀기</button>
+          <button type="button" onclick="switchTab('wrong')" data-nav="wrong" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1">
+            <span>오답노트</span>
+            <span id="top-wrong-badge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-paper-wrongTint text-paper-wrong font-extrabold">0</span>
+          </button>
+          <button type="button" onclick="switchTab('pdf')" data-nav="pdf" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1">
+            <span>PDF 학습(OCR)</span>
+            <span class="w-1.5 h-1.5 rounded-full bg-paper-accent"></span>
+          </button>
+          <button type="button" onclick="switchTab('add')" data-nav="add" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-bold transition-all">문항 넣기</button>
+          <button type="button" onclick="switchTab('share')" data-nav="share" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-bold transition-all">DB·공유·관리</button>
+        </nav>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-paper-surface border border-paper-border">
+            <span id="header-user-name" class="text-xs font-bold text-paper-ink max-w-[78px] truncate">김조종</span>
+            <span id="header-streak-badge" class="text-[11px] font-bold text-paper-accent">🔥1일</span>
+          </div>
+          <button type="button" onclick="logoutProfile()" title="프로필 전환"
+            class="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-paper-soft hover:bg-paper-border/60 text-paper-ink text-xs font-semibold border border-paper-border btn-tactile">
+            전환
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="max-w-[960px] w-full mx-auto px-4 pt-5 flex-1">
+      <!-- TAB 1: HOME -->
+      <section id="view-home" class="space-y-6 fade-in">
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 text-xs font-bold text-paper-accent bg-paper-accentTint px-2.5 py-1 rounded-full mb-2">
+                <span id="today-date-label"></span>
+              </div>
+              <h2 class="text-xl font-extrabold text-paper-ink">오늘의 비행 학과 브리핑</h2>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="switchTab('pdf')" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-paper-soft hover:bg-paper-border/70 border border-paper-border text-paper-ink font-bold text-xs sm:text-sm btn-tactile">📄 PDF OCR 적재</button>
+              <button type="button" onclick="quickStartDailyQuiz()" class="min-h-[42px] px-4 py-2 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-bold text-xs sm:text-sm shadow-sm btn-tactile">▶ 오늘의 랜덤 시작</button>
+            </div>
+          </div>
+
+          <div class="bg-paper-bg border border-paper-border/80 rounded-xl p-3.5 mb-4">
+            <div class="flex items-center justify-between text-xs font-bold mb-2">
+              <span class="text-paper-muted">일일 목표 달성도 (<span id="stat-today-count" class="text-paper-ink">0</span> / <span id="stat-daily-goal">20</span>문제)</span>
+              <span id="stat-goal-percent" class="text-paper-accent">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-paper-soft rounded-full overflow-hidden border border-paper-border/60">
+              <div id="stat-goal-bar" class="h-full bg-paper-accent rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div class="bg-paper-soft/70 border border-paper-border rounded-xl p-3 text-center">
+              <p class="text-[11px] font-semibold text-paper-muted">누적 풀이 문항</p>
+              <p class="text-lg sm:text-xl font-extrabold text-paper-ink mt-0.5"><span id="stat-total-solved">0</span><span class="text-xs font-semibold text-paper-muted ml-0.5">문항</span></p>
+            </div>
+            <div class="bg-paper-correctTint/70 border border-paper-correct/20 rounded-xl p-3 text-center">
+              <p class="text-[11px] font-semibold text-paper-correct">평균 정답률</p>
+              <p class="text-lg sm:text-xl font-extrabold text-paper-correct mt-0.5" id="stat-accuracy">0%</p>
+            </div>
+            <button type="button" onclick="switchTab('wrong')" class="bg-paper-wrongTint/70 hover:bg-paper-wrongTint border border-paper-wrong/20 rounded-xl p-3 text-center transition-colors">
+              <p class="text-[11px] font-semibold text-paper-wrong">보관된 오답노트</p>
+              <p class="text-lg sm:text-xl font-extrabold text-paper-wrong mt-0.5"><span id="stat-wrong-count">0</span><span class="text-xs font-semibold ml-0.5">개</span></p>
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base sm:text-lg font-extrabold text-paper-ink flex items-center gap-2">
+                <span>📚 출제 문제집 선택</span>
+                <span id="total-bank-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-paper-accentTint text-paper-accent border border-paper-accent/25">총 0문항</span>
+              </h3>
+              <p class="text-xs text-paper-muted mt-0.5">Fisher-Yates 완전 랜덤으로 전 단원에서 출제합니다.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="openCreateWorkbookModal('home')" class="min-h-[38px] px-3 py-1.5 rounded-xl bg-paper-accentTint hover:bg-paper-accent hover:text-white border border-paper-accent/30 text-xs font-extrabold text-paper-accent transition-colors btn-tactile">+ 새 문제집 만들기</button>
+              <button type="button" onclick="toggleAllSubjects()" id="btn-toggle-all-subjects" class="min-h-[38px] px-3 py-1.5 rounded-xl bg-paper-soft hover:bg-paper-border/60 border border-paper-border text-xs font-bold text-paper-ink btn-tactile">전체 해제</button>
+            </div>
+          </div>
+          <div id="subject-books-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-5">
+          <h3 class="text-base sm:text-lg font-extrabold text-paper-ink">⚙️ 랜덤 출제 옵션 설정</h3>
+          <div>
+            <label class="block text-xs font-bold text-paper-muted mb-2">1. 출제 문항 수</label>
+            <div class="grid grid-cols-5 gap-2">
+              <button type="button" onclick="setQuizOption('count', 5)" data-count="5" class="opt-count-btn min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold btn-tactile">5문제</button>
+              <button type="button" onclick="setQuizOption('count', 10)" data-count="10" class="opt-count-btn min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold btn-tactile">10문제</button>
+              <button type="button" onclick="setQuizOption('count', 20)" data-count="20" class="opt-count-btn min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold btn-tactile">20문제</button>
+              <button type="button" onclick="setQuizOption('count', 40)" data-count="40" class="opt-count-btn min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold btn-tactile">40문제</button>
+              <button type="button" onclick="setQuizOption('count', 'ALL')" data-count="ALL" class="opt-count-btn min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold btn-tactile">전체 랜덤</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-paper-muted mb-2">2. 출제 필터</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button type="button" onclick="setQuizOption('filter', 'ALL')" data-filter="ALL" class="opt-filter-btn min-h-[44px] px-3 rounded-xl border text-xs sm:text-sm font-bold btn-tactile">전체 문제 완전 랜덤</button>
+              <button type="button" onclick="setQuizOption('filter', 'UNSOLVED')" data-filter="UNSOLVED" class="opt-filter-btn min-h-[44px] px-3 rounded-xl border text-xs sm:text-sm font-bold btn-tactile">안 푼 문제 우선</button>
+              <button type="button" onclick="setQuizOption('filter', 'WRONG')" data-filter="WRONG" class="opt-filter-btn min-h-[44px] px-3 rounded-xl border text-xs sm:text-sm font-bold btn-tactile">오답노트 문제만</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-paper-muted mb-2">3. 풀이 방식</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" onclick="setQuizOption('mode', 'IMMEDIATE')" data-mode="IMMEDIATE" class="opt-mode-btn min-h-[48px] px-3.5 py-2 rounded-xl border text-left btn-tactile">
+                <div class="text-xs sm:text-sm font-bold">한 문제씩 즉시 채점·해설 확인</div>
+                <div class="text-[11px] opacity-80">선택 즉시 정답과 해설·메모를 확인합니다</div>
+              </button>
+              <button type="button" onclick="setQuizOption('mode', 'EXAM')" data-mode="EXAM" class="opt-mode-btn min-h-[48px] px-3.5 py-2 rounded-xl border text-left btn-tactile">
+                <div class="text-xs sm:text-sm font-bold">실전 모의고사 (일괄 채점)</div>
+                <div class="text-[11px] opacity-80">끝까지 다 푼 뒤 성적표와 오답을 확인합니다</div>
+              </button>
+            </div>
+          </div>
+          <button type="button" onclick="startConfiguredQuiz()" class="w-full min-h-[52px] rounded-2xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-base shadow-paper btn-tactile">▶ 선택한 문제집으로 랜덤 출제하기</button>
+        </div>
+      </section>
+
+      <!-- ACTIVE QUIZ -->
+      <section id="view-quiz" class="hidden space-y-4 fade-in">
+        <div class="flex items-center justify-between gap-2 bg-paper-surface border border-paper-border rounded-2xl px-4 py-3 shadow-paper">
+          <button type="button" onclick="exitQuizToHome()" class="min-h-[38px] px-3 py-1.5 rounded-xl bg-paper-soft hover:bg-paper-border/60 text-xs font-bold text-paper-ink btn-tactile">← 나가기</button>
+          <div class="flex items-center gap-2">
+            <span id="quiz-mode-pill" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-paper-soft text-paper-muted border border-paper-border">즉시 채점</span>
+            <span id="quiz-progress-text" class="text-sm font-extrabold text-paper-ink">1 / 10</span>
+          </div>
+          <button type="button" onclick="toggleManualWrongBookmark()" id="quiz-bookmark-btn" class="min-h-[38px] px-3 py-1.5 rounded-xl border border-paper-border text-xs font-bold btn-tactile">
+            <span id="quiz-bookmark-label">☆ 오답보관</span>
+          </button>
+        </div>
+        <div class="w-full h-1.5 bg-paper-soft rounded-full overflow-hidden">
+          <div id="quiz-progress-bar" class="h-full bg-paper-accent transition-all duration-200" style="width: 10%"></div>
+        </div>
+        <div id="quiz-question-card" class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-7 shadow-paper">
+          <div class="flex flex-wrap items-center gap-2 mb-4">
+            <span id="quiz-subject-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-paper-accentTint text-paper-accent">비행이론</span>
+            <span id="quiz-chapter-badge" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-paper-soft text-paper-muted border border-paper-border">제1장</span>
+            <span id="quiz-book-label" class="text-[11px] text-paper-muted ml-auto hidden sm:inline"></span>
+          </div>
+          <h2 id="quiz-stem" class="text-lg sm:text-xl font-extrabold text-paper-ink leading-snug mb-6"></h2>
+          <div id="quiz-options-list" class="space-y-2.5"></div>
+          <div id="quiz-reveal-bar" class="mt-5 pt-4 border-t border-paper-border/70 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-paper-muted hidden sm:inline">단축키: 숫자 1~4 선택 · ←/→ 이동</span>
+            <button type="button" onclick="revealAnswerDirectly()" class="ml-auto min-h-[40px] px-3.5 py-1.5 rounded-xl bg-paper-soft hover:bg-paper-border/60 border border-paper-border text-xs font-bold text-paper-ink btn-tactile">👀 정답·해설 바로 보기</button>
+          </div>
+          <div id="quiz-explanation-box" class="hidden mt-5 pt-5 border-t border-paper-border space-y-4 fade-in">
+            <div id="quiz-feedback-banner" class="rounded-xl p-3.5 border flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="quiz-feedback-icon" class="text-base font-extrabold"></span>
+                <span id="quiz-feedback-title" class="text-sm font-extrabold"></span>
+              </div>
+              <span id="quiz-correct-num-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-paper-surface border border-paper-border">정답 ①</span>
+            </div>
+            <div class="rounded-xl bg-paper-bg border border-paper-border p-4">
+              <span class="block text-xs font-extrabold text-paper-ink mb-1.5">📖 문제집 해설</span>
+              <p id="quiz-exp-body" class="text-sm text-paper-ink leading-relaxed"></p>
+            </div>
+            <div class="rounded-xl bg-paper-soft/70 border border-paper-border p-4">
+              <div class="flex items-center justify-between mb-2">
+                <label for="quiz-memo-input" class="text-xs font-extrabold text-paper-ink">✍️ 내 개인 해설 메모</label>
+                <button type="button" onclick="saveCurrentQuestionMemo()" class="px-2.5 py-1 rounded-lg bg-paper-accent text-white text-xs font-bold hover:bg-paper-accentHover btn-tactile">메모 저장</button>
+              </div>
+              <textarea id="quiz-memo-input" rows="2" placeholder="나만의 암기법이나 조항 근거를 적어두세요." class="w-full bg-paper-surface border border-paper-border rounded-xl p-2.5 text-xs sm:text-sm text-paper-ink focus:outline-none focus:border-paper-accent"></textarea>
+            </div>
+          </div>
+          <div class="mt-6 flex items-center justify-between gap-3">
+            <button type="button" onclick="prevQuizQuestion()" id="btn-quiz-prev" class="min-h-[46px] px-4 rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-bold text-sm btn-tactile disabled:opacity-40">← 이전</button>
+            <button type="button" onclick="nextQuizQuestion()" id="btn-quiz-next" class="flex-1 min-h-[46px] px-5 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-sm shadow-sm btn-tactile">다음 문제 →</button>
+          </div>
+        </div>
+        <div id="quiz-result-card" class="hidden bg-paper-surface border border-paper-border rounded-2xl p-6 sm:p-7 shadow-paper space-y-6 fade-in">
+          <div class="text-center">
+            <span class="inline-block px-3 py-1 rounded-full bg-paper-accentTint text-paper-accent text-xs font-extrabold mb-2">라운드 평가 완료</span>
+            <h2 class="text-2xl font-extrabold text-paper-ink" id="result-headline">수고하셨습니다!</h2>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-paper-bg border border-paper-border rounded-2xl p-4 text-center"><p class="text-xs font-bold text-paper-muted">정답률</p><p id="result-percent" class="text-2xl font-extrabold text-paper-accent mt-1">0%</p></div>
+            <div class="bg-paper-correctTint border border-paper-correct/20 rounded-2xl p-4 text-center"><p class="text-xs font-bold text-paper-correct">맞힌 문항</p><p id="result-score" class="text-2xl font-extrabold text-paper-correct mt-1">0 / 0</p></div>
+            <div class="bg-paper-wrongTint border border-paper-wrong/20 rounded-2xl p-4 text-center"><p class="text-xs font-bold text-paper-wrong">틀린·미응답</p><p id="result-missed-count" class="text-2xl font-extrabold text-paper-wrong mt-1">0</p></div>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <button type="button" id="btn-retry-missed" onclick="retryMissedFromRound()" class="flex-1 min-h-[48px] rounded-xl bg-paper-accent text-white font-extrabold text-sm btn-tactile">🔄 틀린 문제만 다시 풀기</button>
+            <button type="button" onclick="switchTab('wrong')" class="flex-1 min-h-[48px] rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-bold text-sm btn-tactile">오답노트 이동</button>
+            <button type="button" onclick="switchTab('home')" class="min-h-[48px] px-5 rounded-xl border border-paper-border bg-paper-surface text-paper-ink font-bold text-sm btn-tactile">홈으로</button>
+          </div>
+          <div id="result-missed-section" class="space-y-3 pt-2 border-t border-paper-border">
+            <h3 class="text-sm font-extrabold text-paper-ink">📌 이번 라운드 오답 점검</h3>
+            <div id="result-missed-list" class="space-y-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: WRONG NOTES -->
+      <section id="view-wrong" class="hidden space-y-5 fade-in">
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-xl font-extrabold text-paper-ink flex items-center gap-2">
+                <span>📝 나만의 오답노트</span>
+                <span id="wrong-total-pill" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-paper-wrongTint text-paper-wrong">0문항</span>
+              </h2>
+            </div>
+            <button type="button" onclick="startWrongNoteQuiz()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-accent text-white font-extrabold text-sm shadow-sm btn-tactile shrink-0">▶ 오답노트 랜덤 복습</button>
+          </div>
+          <div id="wrong-subject-chips" class="flex flex-wrap gap-1.5 mb-3"></div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="wrong-search-input" type="text" oninput="renderWrongNoteView()" placeholder="키워드·메모 검색..." class="flex-1 min-h-[42px] px-3.5 py-2 bg-paper-bg border border-paper-border rounded-xl text-xs sm:text-sm" />
+            <select id="wrong-sort-select" onchange="renderWrongNoteView()" class="min-h-[42px] px-3 py-2 bg-paper-bg border border-paper-border rounded-xl text-xs sm:text-sm font-bold">
+              <option value="recent">최근 틀린 순</option>
+              <option value="frequent">많이 틀린 순</option>
+            </select>
+          </div>
+        </div>
+        <div id="wrong-cards-container" class="space-y-3"></div>
+      </section>
+
+      <!-- TAB 3: PDF OCR -->
+      <section id="view-pdf" class="hidden space-y-6 fade-in">
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-5">
+          <div>
+            <span class="inline-block text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-paper-accentTint text-paper-accent mb-1.5">BATCH VISION OCR &amp; AI TRAINER</span>
+            <h2 class="text-xl font-extrabold text-paper-ink">📄 PDF 학습 &amp; 대량 연속 OCR 적재기</h2>
+            <p class="text-xs sm:text-sm text-paper-muted mt-1">스캔본·깨진 PDF도 5쪽 단위 배치로 렌더링 후 원문 추출(모드 A)하거나, 구간 순환 AI 예상문제 생성(모드 B)을 수행합니다.</p>
+          </div>
+
+          <div id="pdf-dropzone" ondragover="handlePdfDragOver(event)" ondragleave="handlePdfDragLeave(event)" ondrop="handlePdfDrop(event)"
+            class="rounded-2xl border-2 border-dashed border-paper-border hover:border-paper-accent bg-paper-bg p-5 text-center transition-colors">
+            <p class="text-sm font-extrabold text-paper-ink mb-1" id="pdf-file-title">PDF 파일을 이곳에 끌어놓거나 선택하세요</p>
+            <p class="text-xs text-paper-muted mb-3.5" id="pdf-file-subtitle">원본 PDF는 서버나 기기에 복사되지 않고 메모리에서만 처리됩니다.</p>
+            <label class="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white text-xs sm:text-sm font-extrabold cursor-pointer shadow-sm btn-tactile">
+              <span>📁 PDF 파일 선택하기</span>
+              <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" onchange="handlePdfFileSelect(event)" class="hidden" />
+            </label>
+          </div>
+
+          <div class="space-y-4 bg-paper-bg border border-paper-border rounded-2xl p-4 sm:p-5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button type="button" onclick="setPdfMainCategory('MODE_A')" id="btn-cat-mode-a" class="p-4 rounded-xl border text-left btn-tactile">
+                <div class="text-xs sm:text-sm font-extrabold">📕 모드 A : 원본 문제집 그대로 등록</div>
+                <p class="text-[11px] text-paper-muted mt-1">창작 금지 · 5쪽 배치 Vision OCR 또는 오프라인 파서</p>
+              </button>
+              <button type="button" onclick="setPdfMainCategory('MODE_B')" id="btn-cat-mode-b" class="p-4 rounded-xl border text-left btn-tactile">
+                <div class="text-xs sm:text-sm font-extrabold">✨ 모드 B : 이론 AI 예상문제 생성</div>
+                <p class="text-[11px] text-paper-muted mt-1">10p 순환 · 중복 방지 · 보기 Fisher-Yates 셔플</p>
+              </button>
+            </div>
+
+            <div id="pdf-mode-a-box" class="space-y-3 bg-paper-surface border border-paper-border rounded-xl p-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button type="button" onclick="setPdfSubEngine('A_VISION_BATCH')" id="btn-sub-a-vision" class="p-3 rounded-xl border text-left btn-tactile">
+                  <div class="text-xs font-extrabold">🔍 1. 대량 연속 AI Vision OCR</div>
+                  <div class="text-[11px] text-paper-muted mt-0.5">스캔·점깨짐(•) PDF 권장</div>
+                </button>
+                <button type="button" onclick="setPdfSubEngine('A_OFFLINE')" id="btn-sub-a-offline" class="p-3 rounded-xl border text-left btn-tactile">
+                  <div class="text-xs font-extrabold">⚡ 2. 오프라인 텍스트 파서</div>
+                  <div class="text-[11px] text-paper-muted mt-0.5">텍스트 레이어 정상 PDF용</div>
+                </button>
+              </div>
+              <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-paper-accentTint/55 border border-paper-accent/30 cursor-pointer">
+                <div>
+                  <div class="text-xs font-extrabold text-paper-ink">⚡ 배치마다 자동 DB/문제은행 즉시 저장</div>
+                  <div class="text-[11px] text-paper-muted">중단해도 이전 배치까지 추출된 문항은 유지됩니다.</div>
+                </div>
+                <input type="checkbox" id="pdf-auto-save-toggle" checked class="w-5 h-5 accent-[#E86A33] shrink-0" />
+              </label>
+            </div>
+
+            <div id="pdf-mode-b-box" class="hidden space-y-3 bg-paper-surface border border-paper-border rounded-xl p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-paper-ink">1회 생성 문항 수</span>
+                <div class="flex gap-1.5">
+                  <button type="button" onclick="setPdfGenCount(5)" data-gencount="5" class="pdf-gencount-btn px-3 py-1.5 rounded-lg border text-xs font-bold">5문제</button>
+                  <button type="button" onclick="setPdfGenCount(10)" data-gencount="10" class="pdf-gencount-btn px-3 py-1.5 rounded-lg border text-xs font-bold">10문제</button>
+                  <button type="button" onclick="setPdfGenCount(15)" data-gencount="15" class="pdf-gencount-btn px-3 py-1.5 rounded-lg border text-xs font-bold">15문제</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-[11px] font-bold text-paper-muted" id="pdf-chunk-status-label">PDF 파일을 먼저 선택하세요</p>
+                <button type="button" onclick="resetPdfChunkHistory()" class="px-2.5 py-1 rounded-lg bg-paper-bg hover:bg-paper-soft border border-paper-border text-[11px] font-bold text-paper-muted">구간 초기화</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-paper-border">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-paper-surface border border-paper-border" id="pdf-page-count-badge">파일 대기 중</span>
+                <label class="text-xs font-bold">범위:</label>
+                <input type="number" id="pdf-start-page" min="1" value="1" class="w-16 min-h-[36px] px-2 text-center bg-paper-surface border border-paper-border rounded-lg text-xs font-bold" />
+                <span>~</span>
+                <input type="number" id="pdf-end-page" min="1" value="25" class="w-16 min-h-[36px] px-2 text-center bg-paper-surface border border-paper-border rounded-lg text-xs font-bold" />
+                <button type="button" onclick="setPdfRangeToAll()" class="px-2 py-1 rounded-md bg-paper-soft border border-paper-border text-[11px] font-bold">끝까지</button>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <select id="pdf-pre-workbook" onchange="syncPdfTargetWorkbook(this.value)" class="min-h-[36px] px-2.5 bg-paper-surface border border-paper-border rounded-lg text-xs font-bold"></select>
+                <button type="button" onclick="openCreateWorkbookModal('pdf')" class="min-h-[36px] px-2.5 rounded-lg bg-paper-accentTint text-paper-accent border border-paper-accent/30 text-xs font-extrabold btn-tactile">+ 새 문제집</button>
+              </div>
+            </div>
+
+            <details class="bg-paper-surface border border-paper-border rounded-xl px-3.5 py-2.5">
+              <summary class="text-xs font-bold text-paper-muted cursor-pointer">🔑 Gemini API 키 설정 (로컬 배포 시 선택)</summary>
+              <div class="mt-2 flex gap-2">
+                <input type="password" id="custom-api-key-input" placeholder="AIzaSy... (미입력 시 기본 환경 키 사용)" class="flex-1 min-h-[38px] px-3 bg-paper-bg border border-paper-border rounded-lg text-xs" />
+                <button type="button" onclick="saveCustomApiKey()" class="px-3 py-1.5 rounded-lg bg-paper-ink text-white text-xs font-bold">키 저장</button>
+              </div>
+            </details>
+
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="btn-run-pdf-learn" onclick="runPdfLearningProcess()" class="flex-1 min-h-[50px] rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-sm shadow-sm btn-tactile">
+                <span id="btn-run-pdf-label">🚀 모드 A: 대량 연속 AI Vision OCR 시작</span>
+              </button>
+              <button type="button" id="btn-batch-pause" onclick="togglePausePdfBatch()" class="hidden min-h-[50px] px-4 rounded-xl bg-paper-ink text-white font-extrabold text-xs btn-tactile">⏸ 일시정지</button>
+              <button type="button" id="btn-batch-stop" onclick="stopPdfBatchJob()" class="hidden min-h-[50px] px-4 rounded-xl bg-paper-wrong text-white font-extrabold text-xs btn-tactile">⏹ 중단</button>
+            </div>
+
+            <div id="pdf-progress-wrap" class="hidden rounded-xl bg-paper-surface border border-paper-accent/40 p-4 space-y-2">
+              <div class="flex items-center justify-between text-xs font-extrabold">
+                <span id="pdf-progress-msg" class="text-paper-accent">준비 중...</span>
+                <span id="pdf-progress-stats" class="text-paper-ink bg-paper-accentTint px-2.5 py-0.5 rounded-full">누적 0문항</span>
+              </div>
+              <div class="w-full h-3 bg-paper-soft rounded-full overflow-hidden">
+                <div id="pdf-progress-bar" class="h-full bg-paper-accent transition-all duration-300" style="width: 5%"></div>
+              </div>
+              <p id="pdf-batch-log" class="text-[11px] text-paper-muted font-mono truncate"></p>
+            </div>
+          </div>
+        </div>
+
+        <div id="pdf-preview-section" class="hidden bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-paper-border">
+            <div>
+              <h3 class="text-lg font-extrabold text-paper-ink">✅ 추출·생성 문항 검수 (<span id="pdf-preview-count">0</span>)</h3>
+              <span id="pdf-ans-dist-badge" class="text-[11px] font-bold text-paper-muted"></span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="toggleAllPdfPreviewSelection()" id="btn-pdf-toggle-all" class="min-h-[42px] px-3 py-2 rounded-xl border border-paper-border bg-paper-soft text-paper-ink text-xs font-bold btn-tactile">전체 해제</button>
+              <select id="pdf-target-workbook" onchange="syncPdfTargetWorkbook(this.value)" class="min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-xs font-bold"></select>
+              <button type="button" onclick="saveSelectedPdfQuestions()" class="min-h-[42px] px-4 py-2 rounded-xl bg-paper-correct text-white text-xs font-extrabold btn-tactile">선택 문항 저장</button>
+            </div>
+          </div>
+          <div id="pdf-preview-list" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: MANUAL ADD -->
+      <section id="view-add" class="hidden space-y-6 fade-in">
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xl font-extrabold text-paper-ink">✍️ 직접 문항 넣기 &amp; 내 문제집 만들기</h2>
+              <p class="text-xs text-paper-muted mt-0.5">새 문제집을 만든 뒤 문항을 추가하세요.</p>
+            </div>
+            <span id="custom-q-count-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-paper-soft border border-paper-border">추가 문항 0개</span>
+          </div>
+          <form id="custom-q-form" onsubmit="handleAddCustomQuestion(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-7">
+                <label class="block text-xs font-bold text-paper-muted mb-1.5">저장할 문제집 *</label>
+                <div class="flex gap-2">
+                  <select id="cq-subject" required class="flex-1 min-h-[44px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm font-bold"></select>
+                  <button type="button" onclick="openCreateWorkbookModal('add')" class="min-h-[44px] px-3.5 rounded-xl bg-paper-accentTint border border-paper-accent/40 text-xs font-extrabold text-paper-accent shrink-0 btn-tactile">+ 새 문제집 만들기</button>
+                </div>
+              </div>
+              <div class="sm:col-span-5">
+                <label class="block text-xs font-bold text-paper-muted mb-1.5">단원명 / 출처 *</label>
+                <input id="cq-chapter" type="text" required value="직접 출제" class="w-full min-h-[44px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-paper-muted mb-1.5">문제 지문 *</label>
+              <textarea id="cq-stem" rows="2" required class="w-full p-3 bg-paper-bg border border-paper-border rounded-xl text-sm"></textarea>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label class="block text-xs font-bold text-paper-muted mb-1">보기 ① *</label><input id="cq-opt-0" type="text" required class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm" /></div>
+              <div><label class="block text-xs font-bold text-paper-muted mb-1">보기 ② *</label><input id="cq-opt-1" type="text" required class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm" /></div>
+              <div><label class="block text-xs font-bold text-paper-muted mb-1">보기 ③ *</label><input id="cq-opt-2" type="text" required class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm" /></div>
+              <div><label class="block text-xs font-bold text-paper-muted mb-1">보기 ④ *</label><input id="cq-opt-3" type="text" required class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm" /></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-paper-muted mb-1">정답 *</label>
+                <select id="cq-answer" required class="w-full min-h-[44px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm font-bold">
+                  <option value="0">①번 정답</option><option value="1">②번 정답</option><option value="2">③번 정답</option><option value="3">④번 정답</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-bold text-paper-muted mb-1">해설 (선택)</label>
+                <input id="cq-explanation" type="text" class="w-full min-h-[44px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm" />
+              </div>
+            </div>
+            <button type="submit" class="w-full min-h-[48px] rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-sm shadow-sm btn-tactile">선택한 문제집에 저장하기</button>
+          </form>
+        </div>
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-extrabold text-paper-ink">📋 추가·OCR 문항 목록</h3>
+            <select id="manage-q-filter" onchange="renderAddQuestionView()" class="min-h-[36px] px-2.5 bg-paper-bg border border-paper-border rounded-lg text-xs font-bold"></select>
+          </div>
+          <div id="custom-questions-manage-list" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: DB · SHARE · MANAGE -->
+      <section id="view-share" class="hidden space-y-6 fade-in">
+        <div class="bg-paper-surface border-2 border-paper-accent/40 rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <span class="inline-block text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-paper-accentTint text-paper-accent mb-1">SUPABASE SDK v2 · SECURITY GUARD</span>
+              <h2 class="text-xl font-extrabold text-paper-ink">☁️ Supabase 클라우드 DB 연동</h2>
+              <p class="text-xs text-paper-muted mt-1">브라우저에는 반드시 <strong>Publishable Key(<code class="font-mono">sb_publishable_...</code>)</strong> 또는 Legacy <strong>anon public(<code class="font-mono">eyJ...</code>)</strong> 키만 입력하세요. Secret Key(<code class="font-mono">sb_secret_</code> / <code class="font-mono">service_role</code>)는 자동 차단·초기화됩니다.</p>
+            </div>
+            <span id="sb-card-status-pill" class="px-3 py-1 rounded-full text-xs font-extrabold bg-paper-soft text-paper-muted border border-paper-border">미연결</span>
+          </div>
+
+          <!-- Diagnostic Box for 401 / Secret Key Guard -->
+          <div id="sb-diagnostic-box" class="hidden rounded-xl border p-3.5 text-xs font-bold leading-relaxed bg-paper-wrongTint border-paper-wrong/30 text-paper-wrong"></div>
+
+          <div class="rounded-xl bg-paper-bg border border-paper-border p-4 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-paper-ink">1단계: 테이블 생성 및 RLS 정책 SQL</span>
+              <button type="button" onclick="copySupabaseSql()" class="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-paper-ink text-white text-xs font-extrabold btn-tactile">📋 SQL 원클릭 복사</button>
+            </div>
+            <details class="text-xs">
+              <summary class="cursor-pointer font-bold text-paper-accent">SQL 스크립트 보기</summary>
+              <pre id="supabase-sql-block" class="mt-2 p-3 rounded-xl bg-paper-ink text-[#F8F6F1] text-[11px] font-mono overflow-x-auto select-all">create table if not exists public.bigongsam_decks (
+  code text primary key, name text not null, book_title text default '',
+  spine_color text default '#E86A33', badge_bg text default '#FDF0E9',
+  badge_text text default '#C8521E', is_builtin boolean default false, created_at timestamptz default now()
+);
+create table if not exists public.bigongsam_questions (
+  id text primary key, subject text not null, book_title text default '', chapter text default '',
+  q text not null, options jsonb not null, answer integer not null default 0,
+  explanation text default '', created_at timestamptz default now()
+);
+create table if not exists public.bigongsam_progress (
+  nickname text primary key, pin text default '', streak integer default 1,
+  last_study_date text default '', daily_counts jsonb default '{}'::jsonb,
+  solved_map jsonb default '{}'::jsonb, wrong_notes jsonb default '{}'::jsonb,
+  memos jsonb default '{}'::jsonb, updated_at timestamptz default now()
+);
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.bigongsam_decks to anon, authenticated;
+grant select, insert, update, delete on table public.bigongsam_questions to anon, authenticated;
+grant select, insert, update, delete on table public.bigongsam_progress to anon, authenticated;
+alter table public.bigongsam_decks enable row level security;
+alter table public.bigongsam_questions enable row level security;
+alter table public.bigongsam_progress enable row level security;
+drop policy if exists "Public access decks" on public.bigongsam_decks;
+create policy "Public access decks" on public.bigongsam_decks for all using (true) with check (true);
+drop policy if exists "Public access questions" on public.bigongsam_questions;
+create policy "Public access questions" on public.bigongsam_questions for all using (true) with check (true);
+drop policy if exists "Public access progress" on public.bigongsam_progress;
+create policy "Public access progress" on public.bigongsam_progress for all using (true) with check (true);
+notify pgrst, 'reload schema';</pre>
+            </details>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-paper-muted mb-1">2단계: Project URL</label>
+              <input type="url" id="sb-url-input" placeholder="https://xxxx.supabase.co" class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-paper-muted mb-1">Publishable Key 또는 Legacy anon public Key</label>
+              <input type="password" id="sb-key-input" placeholder="sb_publishable_... 또는 eyJ..." class="w-full min-h-[42px] px-3 bg-paper-bg border border-paper-border rounded-xl text-xs font-mono" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="connectAndTestSupabase()" class="flex-1 min-h-[46px] px-4 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-xs sm:text-sm btn-tactile">🔌 SDK v2 연결 테스트 &amp; 동기화</button>
+            <button type="button" onclick="purgeSecretKeysAndResetSupabase(true)" class="min-h-[46px] px-3.5 rounded-xl border border-paper-wrong/40 bg-paper-wrongTint text-paper-wrong font-extrabold text-xs btn-tactile">🧹 잔류 Secret Key 삭제·초기화</button>
+            <button type="button" onclick="disconnectSupabase()" class="min-h-[46px] px-3.5 rounded-xl border border-paper-border bg-paper-soft text-paper-muted font-bold text-xs btn-tactile">연결 해제</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-paper-border">
+            <button type="button" onclick="pushAllLocalToSupabase()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-correctTint hover:bg-paper-correct hover:text-white border border-paper-correct/30 text-paper-correct font-extrabold text-xs sm:text-sm transition-colors btn-tactile">⬆️ 로컬 데이터 Supabase 일괄 업로드</button>
+            <button type="button" onclick="pullAllFromSupabase(true)" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-bg hover:bg-paper-soft border border-paper-border text-paper-ink font-extrabold text-xs sm:text-sm btn-tactile">⬇️ Supabase 최신 데이터 새로고침</button>
+          </div>
+        </div>
+
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
+          <h3 class="text-lg font-extrabold text-paper-ink">🎁 특정 문제집 JSON 공유 / 백업</h3>
+          <div id="share-workbooks-checklist" class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-paper-bg border border-paper-border rounded-xl p-3.5"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button type="button" onclick="shareSelectedWorkbooks(true)" class="min-h-[44px] px-3 rounded-xl bg-paper-accent text-white font-extrabold text-xs btn-tactile">📲 선택 문제집 공유</button>
+            <button type="button" onclick="shareSelectedWorkbooks(false)" class="min-h-[44px] px-3 rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-bold text-xs btn-tactile">💾 JSON 저장</button>
+            <label class="min-h-[44px] px-3 rounded-xl border border-paper-accent/40 bg-paper-accentTint text-paper-accent font-extrabold text-xs cursor-pointer flex items-center justify-center btn-tactile">
+              <span>📂 JSON 병합 불러오기</span>
+              <input type="file" id="backup-file-input" accept=".json,application/json" onchange="handleBackupFileImport(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-extrabold text-paper-ink">🗂️ 내 맞춤 문제집 관리</h3>
+            <button type="button" onclick="openCreateWorkbookModal('share')" class="min-h-[36px] px-3 py-1.5 rounded-xl bg-paper-accentTint text-paper-accent border border-paper-accent/30 text-xs font-extrabold btn-tactile">+ 새 문제집 생성</button>
+          </div>
+          <div id="custom-workbooks-manage-list" class="space-y-2.5"></div>
+        </div>
+
+        <div class="bg-paper-soft/70 border border-paper-border rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <h4 class="text-xs font-extrabold text-paper-ink">현재 프로필 풀이 이력·오답노트 초기화</h4>
+            <p class="text-[11px] text-paper-muted">문제은행은 유지하고 현재 프로필의 풀이 기록만 초기화합니다.</p>
+          </div>
+          <button type="button" onclick="promptResetCurrentProfile()" class="min-h-[38px] px-3 py-1.5 rounded-xl border border-paper-wrong/30 bg-paper-wrongTint text-paper-wrong text-xs font-bold btn-tactile shrink-0">기록 초기화</button>
+        </div>
+      </section>
+    </div>
+
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-paper-surface/95 backdrop-blur-md border-t border-paper-border px-1.5 py-1.5">
+      <div class="grid grid-cols-5 gap-1 max-w-lg mx-auto">
+        <button type="button" onclick="switchTab('home')" data-nav="home" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>📚</span><span>홈·문제</span></button>
+        <button type="button" onclick="switchTab('wrong')" data-nav="wrong" class="nav-tab relative min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold">
+          <span>📝</span><span>오답노트</span>
+          <span id="mobile-wrong-badge" class="absolute top-1 right-2 px-1 min-w-[15px] text-center rounded-full text-[9px] bg-paper-wrong text-white font-extrabold">0</span>
+        </button>
+        <button type="button" onclick="switchTab('pdf')" data-nav="pdf" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>📄</span><span>PDF·OCR</span></button>
+        <button type="button" onclick="switchTab('add')" data-nav="add" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>✍️</span><span>문항넣기</span></button>
+        <button type="button" onclick="switchTab('share')" data-nav="share" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>☁️</span><span>DB·공유</span></button>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    // Global Error Boundary so initial render never stalls on a blank yellow screen
+    window.addEventListener('error', (event) => {
+      const banner = document.getElementById('fatal-error-banner');
+      const text = document.getElementById('fatal-error-text');
+      if (banner && text) {
+        text.textContent = `런타임 오류: ${event.message || '알 수 없는 오류'}`;
+        banner.classList.remove('hidden');
+      }
+    });
+
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const BUILTIN_WORKBOOKS = {
+      LAW:    { code: 'LAW',    name: '항공법규',            bookTitle: '항공법규문제집 (비행연구원)',          shortBook: '항공법규문제집',       spineColor: '#E86A33', badgeBg: '#FDF0E9', badgeText: '#C8521E', isBuiltin: true },
+      NAV:    { code: 'NAV',    name: '공중항법',            bookTitle: '공중항법 필기 VOL.5 (항공출판사)',     shortBook: '공중항법 VOL.5',       spineColor: '#2E6F95', badgeBg: '#E9F3F8', badgeText: '#235775', isBuiltin: true },
+      WX:     { code: 'WX',     name: '항공기상',            bookTitle: '항공기상 필기 VOL.3 (항공출판사)',     shortBook: '항공기상 VOL.3',       spineColor: '#2E7D5B', badgeBg: '#EBF5F0', badgeText: '#226146', isBuiltin: true },
+      THEORY: { code: 'THEORY', name: '비행이론',            bookTitle: '비행이론 필기 VOL.2 (항공출판사)',     shortBook: '비행이론 VOL.2',       spineColor: '#8C5A2B', badgeBg: '#F6EFE6', badgeText: '#73471E', isBuiltin: true },
+      AIM:    { code: 'AIM',    name: '비행정보 및 관제절차', bookTitle: 'AIM 비행정보 및 관제절차 (항공출판사)', shortBook: '비행정보·관제 (AIM)', spineColor: '#6B4E9B', badgeBg: '#F1ECF8', badgeText: '#553B80', isBuiltin: true }
+    };
+
+    const WORKBOOK_COLOR_THEMES = [
+      { id: 'orange',  label: '오렌지',      spineColor: '#E86A33', badgeBg: '#FDF0E9', badgeText: '#C8521E' },
+      { id: 'teal',    label: '에메랄드',    spineColor: '#247B7B', badgeBg: '#E7F5F5', badgeText: '#1A5E5E' },
+      { id: 'navy',    label: '네이비',      spineColor: '#345995', badgeBg: '#EAF0F9', badgeText: '#264373' },
+      { id: 'plum',    label: '플럼 퍼플',   spineColor: '#824670', badgeBg: '#F6ECF3', badgeText: '#663356' },
+      { id: 'olive',   label: '올리브 그린', spineColor: '#5B7538', badgeBg: '#EFF4E8', badgeText: '#445928' },
+      { id: 'crimson', label: '크림슨 레드', spineColor: '#B84040', badgeBg: '#FBEBEB', badgeText: '#8F2D2D' }
+    ];
+
+    const CIRCLED_NUMS = ['①', '②', '③', '④'];
+
+    const BUILTIN_QUESTIONS = [
+      { id: 'TH-101', subject: 'THEORY', bookTitle: '비행이론 필기 VOL.2', chapter: '제1장 공기역학', q: '대기권에 대한 다음 설명 중 맞는 것은?', options: ['국제민간항공기구(ICAO)는 극외권까지만 규정을 한다.', '성층권에서는 고도 증가에 따라 기온이 급격하게 감소한다.', '대류권에서는 구름의 발생이 빈번하며, 끊임없이 대류가 발생한다.', '대류권 계면 부근에서는 100 km/h 정도의 바람이 서쪽으로 불어 항공기 운항에 이용된다.'], answer: 2, explanation: '대류권에서는 높이 올라갈수록 기온이 낮아져 대류현상과 기상현상이 발생하며, 제트기류는 서쪽에서 동쪽으로 분다.' },
+      { id: 'TH-102', subject: 'THEORY', bookTitle: '비행이론 필기 VOL.2', chapter: '제1장 공기역학', q: '대기권 중 기온이 가장 낮은 곳은?', options: ['대류권 계면', '성층권 계면', '열권 계면', '중간권 계면'], answer: 3, explanation: '고도 약 80 km의 중간권 계면은 대기권 전체에서 기온이 가장 낮다.' },
+      { id: 'LAW-01', subject: 'LAW', bookTitle: '항공법규문제집', chapter: '제1장 총칙', q: '경량항공기의 기준 중 틀린 것은?', options: ['최대이륙중량 600kg 이하(수상용 650kg 이하)', '최대수평비행속도 120노트 이하', '최대 실속속도 45노트 이하', '조종사 포함 탑승인원 4명 이하'], answer: 3, explanation: '경량항공기는 조종사를 포함한 탑승인원이 2명 이하이어야 한다.' },
+      { id: 'NAV-01', subject: 'NAV', bookTitle: '공중항법 필기 VOL.5', chapter: '제1편 항법이론', q: '공중항법의 4대 기본요소로 바르게 짝지어진 것은?', options: ['위치, 방향, 고도, 시간', '속도, 방향, 거리, 시간', '위치, 방향, 거리, 기상', '위치, 방향, 거리, 시간'], answer: 3, explanation: '공중항법의 4대 요소는 위치, 방향, 거리, 시간이다.' },
+      { id: 'WX-01', subject: 'WX', bookTitle: '항공기상 필기 VOL.3', chapter: '제1편 대기', q: '대류권계면의 높이에 대한 설명으로 옳은 것은?', options: ['극지방이 적도보다 높다.', '적도 지방이 극지방보다 높고, 여름철이 겨울철보다 높다.', '계절과 위도에 관계없이 항상 11 km로 일정하다.', '겨울철이 여름철보다 높다.'], answer: 1, explanation: '대류권계면은 기온이 높은 적도(16~18km)가 극(8km)보다 높고 여름이 겨울보다 높다.' },
+      { id: 'AIM-01', subject: 'AIM', bookTitle: '비행정보 및 관제절차 (AIM)', chapter: '제1장 항행안전시설', q: 'VOR 수신기 점검 허용오차 기준으로 옳게 연결된 것은?', options: ['VOT ±4°, 지상점검 ±4°, 공중점검 ±6°, Dual VOR 상호차 4° 이내', 'VOT ±6°, 지상점검 ±6°, 공중점검 ±8°', '모든 점검 일괄 ±10°', 'VOT ±1°, 공중점검 ±2°'], answer: 0, explanation: 'VOR 허용오차는 VOT ±4°, 지상점검 ±4°, 공중점검 ±6°, Dual VOR 간 최대 편차 4°이다.' }
+    ];
+
+    const STORAGE_USERS_KEY      = 'bigongsam_users_v4';
+    const STORAGE_CUSTOM_WB_KEY  = 'bigongsam_custom_wb_v4';
+    const STORAGE_CUSTOM_Q_KEY   = 'bigongsam_custom_q_v4';
+    const STORAGE_SESSION_KEY    = 'bigongsam_active_user_v4';
+    const STORAGE_GEMINI_KEY     = 'bigongsam_gemini_key_v4';
+    const STORAGE_PDF_CHUNKS_KEY = 'bigongsam_pdf_chunks_v4';
+    const STORAGE_SB_CONFIG_KEY  = 'bigongsam_supabase_cfg_v4';
+
+    let usersMap = {};
+    let customWorkbooks = [];
+    let customQuestions = [];
+    let pdfChunkHistory = {};
+    let activeNickname = null;
+    let currentTab = 'home';
+
+    let supabaseClient = null;
+    let supabaseConnected = false;
+    let supabaseConfig = { url: '', anonKey: '' };
+
+    let quizConfig = { subjects: ['LAW', 'NAV', 'WX', 'THEORY', 'AIM'], count: 10, filter: 'ALL', mode: 'IMMEDIATE' };
+    let quizSession = { active: false, finished: false, mode: 'IMMEDIATE', questions: [], index: 0, choices: {}, revealed: {}, graded: {}, missedRound: [] };
+    let wrongFilterSubject = 'ALL';
+    let wbModalContext = { mode: 'CREATE', editCode: null, originTab: 'home', selectedThemeId: 'orange' };
+
+    let loadedPdfDoc = null;
+    let loadedPdfName = '';
+    let loadedPdfFingerprint = '';
+    const PDF_CHUNK_SIZE = 10;
+    const OCR_BATCH_PAGES = 8;
+    const OCR_CONCURRENCY_START = 3;
+    const OCR_CONCURRENCY_MAX = 5;
+
+    let pdfConfig = { mainCategory: 'MODE_A', subEngineA: 'A_VISION_BATCH', chunkStrategyB: 'AUTO_CYCLE', genCount: 10 };
+    let pdfBatchJob = { running: false, paused: false, aborted: false, totalExtracted: 0 };
+    let pdfExtractedItems = [];
+    let selectedShareWorkbookCodes = new Set();
+    let pendingPinNickname = null;
+    let confirmCallback = null;
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function shuffleQuestionOptionsFairly(optionsArr, answerIdx) {
+      if (!Array.isArray(optionsArr) || optionsArr.length !== 4) return { options: optionsArr, answer: answerIdx };
+      const safeIdx = Math.max(0, Math.min(3, Number(answerIdx) || 0));
+      const tagged = optionsArr.map((text, idx) => ({ text: String(text || '').trim(), isCorrect: idx === safeIdx }));
+      const shuffled = shuffleArray(tagged);
+      const newAns = shuffled.findIndex(x => x.isCorrect);
+      return { options: shuffled.map(x => x.text), answer: newAns >= 0 ? newAns : 0 };
+    }
+
+    function getTodayDateStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getKoreanTodayFormatted() {
+      const days = ['일', '월', '화', '수', '목', '금', '토'];
+      const d = new Date();
+      return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${days[d.getDay()]})`;
+    }
+
+    function getAllWorkbooksMap() {
+      const map = { ...BUILTIN_WORKBOOKS };
+      customWorkbooks.forEach(w => { map[w.code] = w; });
+      return map;
+    }
+
+    function getAllWorkbookList() { return [...Object.values(BUILTIN_WORKBOOKS), ...customWorkbooks]; }
+    function getWorkbookMeta(code) {
+      return getAllWorkbooksMap()[code] || { code, name: code, bookTitle: '사용자 문제집', shortBook: '사용자 문제집', spineColor: '#E86A33', badgeBg: '#FDF0E9', badgeText: '#C8521E', isBuiltin: false };
+    }
+
+    function getAllQuestions() {
+      const seen = new Set();
+      const merged = [];
+      for (const q of BUILTIN_QUESTIONS) { seen.add(q.id); merged.push(q); }
+      for (const q of customQuestions) { if (q && q.id && !seen.has(q.id)) { seen.add(q.id); merged.push(q); } }
+      return merged;
+    }
+
+    function getSubjectQuestionCount(code) { return getAllQuestions().filter(q => q.subject === code).length; }
+    function createDefaultUserProfile(nickname, pin = '') {
+      return { nickname, pin: pin || '', createdAt: new Date().toISOString(), dailyGoal: 20, streak: 1, lastStudyDate: '', dailyCounts: {}, solvedMap: {}, wrongNotes: {}, memos: {} };
+    }
+
+    function isSecretOrServiceKey(key) {
+      const k = String(key || '').trim();
+      return k.startsWith('sb_secret_') || k.includes('service_role');
+    }
+
+    function setDiagnosticMessage(msg, type = 'error') {
+      const box = document.getElementById('sb-diagnostic-box');
+      if (!box) return;
+      if (!msg) { box.classList.add('hidden'); box.textContent = ''; return; }
+      box.classList.remove('hidden');
+      box.className = `rounded-xl border p-3.5 text-xs font-bold leading-relaxed ${
+        type === 'success'
+          ? 'bg-paper-correctTint border-paper-correct/30 text-paper-correct'
+          : 'bg-paper-wrongTint border-paper-wrong/30 text-paper-wrong'
+      }`;
+      box.textContent = msg;
+    }
+
+    function purgeSecretKeysAndResetSupabase(showMsg = true) {
+      try {
+        const keysToScan = Object.keys(localStorage);
+        for (const k of keysToScan) {
+          if (k.toLowerCase().includes('supabase') || k.toLowerCase().includes('sb_')) {
+            const raw = localStorage.getItem(k) || '';
+            if (isSecretOrServiceKey(raw) || k === STORAGE_SB_CONFIG_KEY) {
+              localStorage.removeItem(k);
+            }
+          }
+        }
+      } catch (e) {}
+      supabaseClient = null;
+      supabaseConnected = false;
+      supabaseConfig = { url: '', anonKey: '' };
+      const urlEl = document.getElementById('sb-url-input');
+      const keyEl = document.getElementById('sb-key-input');
+      if (urlEl) urlEl.value = '';
+      if (keyEl) keyEl.value = '';
+      updateCloudBadgeUI();
+      if (showMsg) {
+        setDiagnosticMessage('잔류 Secret Key 및 Supabase 설정을 초기화했습니다. Publishable Key(sb_publishable_...) 또는 Legacy anon public(eyJ...) 키만 입력하세요.', 'success');
+        showToast('잔류 Secret Key를 삭제하고 초기화했습니다.', 'info');
+      }
+    }
+
+    function loadStorage() {
+      try {
+        const rawU = localStorage.getItem(STORAGE_USERS_KEY);
+        usersMap = rawU ? JSON.parse(rawU) : {};
+      } catch (e) { usersMap = {}; }
+      if (Object.keys(usersMap).length === 0) {
+        usersMap['김조종 (데모)'] = createDefaultUserProfile('김조종 (데모)', '');
+        saveUsersLocal();
+      }
+      try { customWorkbooks = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_WB_KEY) || '[]'); } catch (e) { customWorkbooks = []; }
+      try { customQuestions = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_Q_KEY) || '[]'); } catch (e) { customQuestions = []; }
+      try { pdfChunkHistory = JSON.parse(localStorage.getItem(STORAGE_PDF_CHUNKS_KEY) || '{}'); } catch (e) { pdfChunkHistory = {}; }
+      try {
+        const savedKey = localStorage.getItem(STORAGE_GEMINI_KEY) || '';
+        const keyInput = document.getElementById('custom-api-key-input');
+        if (keyInput && savedKey) keyInput.value = savedKey;
+      } catch (e) {}
+      try {
+        const rawSb = localStorage.getItem(STORAGE_SB_CONFIG_KEY);
+        if (rawSb) {
+          const parsed = JSON.parse(rawSb);
+          if (isSecretOrServiceKey(parsed.anonKey)) {
+            purgeSecretKeysAndResetSupabase(false);
+            setDiagnosticMessage('보안 차단: 저장소에 있던 Secret Key를 자동 삭제했습니다. Publishable Key 또는 anon public 키를 입력해주세요.', 'error');
+          } else {
+            supabaseConfig = parsed;
+            if (supabaseConfig.url) document.getElementById('sb-url-input').value = supabaseConfig.url;
+            if (supabaseConfig.anonKey) document.getElementById('sb-key-input').value = supabaseConfig.anonKey;
+          }
+        }
+      } catch (e) {}
+      quizConfig.subjects = getAllWorkbookList().map(w => w.code);
+      try {
+        const sess = sessionStorage.getItem(STORAGE_SESSION_KEY);
+        if (sess && usersMap[sess]) activeNickname = sess;
+      } catch (e) {}
+    }
+
+    function saveUsersLocal() { try { localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(usersMap)); } catch (e) {} }
+    function saveCustomWorkbooksLocal() { try { localStorage.setItem(STORAGE_CUSTOM_WB_KEY, JSON.stringify(customWorkbooks)); } catch (e) {} }
+    function saveCustomQuestionsLocal() { try { localStorage.setItem(STORAGE_CUSTOM_Q_KEY, JSON.stringify(customQuestions)); } catch (e) {} }
+    function savePdfChunkHistory() { try { localStorage.setItem(STORAGE_PDF_CHUNKS_KEY, JSON.stringify(pdfChunkHistory)); } catch (e) {} }
+    function getCurrentUser() { return activeNickname ? usersMap[activeNickname] : null; }
+
+    function updateCloudBadgeUI() {
+      const dot = document.getElementById('header-cloud-dot');
+      const txt = document.getElementById('header-cloud-text');
+      const badge = document.getElementById('header-cloud-badge');
+      const loginPill = document.getElementById('login-cloud-pill');
+      const cardPill = document.getElementById('sb-card-status-pill');
+      if (supabaseConnected) {
+        if (badge) badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1.5 btn-tactile bg-paper-correctTint border-paper-correct/40 text-paper-correct';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-paper-correct';
+        if (txt) txt.textContent = '☁️ 클라우드 동기화 켜짐';
+        if (loginPill) { loginPill.className = 'px-2.5 py-0.5 rounded-full bg-paper-correctTint text-paper-correct text-[11px] font-extrabold border border-paper-correct/30'; loginPill.textContent = '☁️ Supabase 연결됨'; }
+        if (cardPill) { cardPill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-paper-correctTint text-paper-correct border border-paper-correct/30'; cardPill.textContent = '✅ 연결 활성'; }
+      } else {
+        if (badge) badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1.5 btn-tactile bg-paper-soft border-paper-border text-paper-muted';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-paper-muted';
+        if (txt) txt.textContent = '☁️ 로컬 단독 모드';
+        if (loginPill) { loginPill.className = 'px-2.5 py-0.5 rounded-full bg-paper-soft text-paper-muted text-[11px] font-bold border border-paper-border'; loginPill.textContent = '로컬 단독 모드'; }
+        if (cardPill) { cardPill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-paper-soft text-paper-muted border border-paper-border'; cardPill.textContent = '미연결'; }
+      }
+    }
+
+    async function initSupabaseFromSavedConfig() {
+      if (!supabaseConfig.url || !supabaseConfig.anonKey || !window.supabase) return;
+      if (isSecretOrServiceKey(supabaseConfig.anonKey)) return;
+      try {
+        supabaseClient = window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey);
+        const { error } = await supabaseClient.from('bigongsam_decks').select('code').limit(1);
+        if (!error) { supabaseConnected = true; updateCloudBadgeUI(); await pullAllFromSupabase(false); }
+      } catch (e) { supabaseConnected = false; updateCloudBadgeUI(); }
+    }
+
+    async function connectAndTestSupabase() {
+      const url = document.getElementById('sb-url-input').value.trim();
+      const anonKey = document.getElementById('sb-key-input').value.trim();
+      if (!url || !anonKey) {
+        setDiagnosticMessage('Project URL과 Key를 모두 입력하세요.', 'error');
+        showToast('Project URL과 Key를 입력해주세요.', 'wrong');
+        return;
+      }
+      if (isSecretOrServiceKey(anonKey)) {
+        setDiagnosticMessage('차단됨: Secret Key(sb_secret_ / service_role)는 브라우저에서 사용할 수 없습니다. [잔류 Secret Key 삭제·초기화] 후 Publishable Key 또는 anon public 키를 입력하세요.', 'error');
+        showToast('Secret Key는 브라우저에서 사용할 수 없습니다.', 'wrong');
+        return;
+      }
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        setDiagnosticMessage('Supabase JS v2 SDK가 로드되지 않았습니다. 네트워크를 확인하세요.', 'error');
+        return;
+      }
+      try {
+        const client = window.supabase.createClient(url, anonKey);
+        const { error } = await client.from('bigongsam_decks').select('code').limit(1);
+        if (error) {
+          const codeHint = String(error.code || error.status || '');
+          const msgLower = String(error.message || '').toLowerCase();
+          if (msgLower.includes('permission denied') || codeHint === '42501') {
+            setDiagnosticMessage(`권한 누락(401/42501): anon/authenticated 역할에 테이블 CRUD GRANT가 없습니다. 위 1단계 SQL(grant select, insert, update, delete ... 포함)을 Supabase SQL Editor에서 실행한 뒤 다시 시도하세요. (상세: ${error.message})`, 'error');
+          } else if (codeHint.includes('401') || msgLower.includes('unauthorized') || msgLower.includes('jwt')) {
+            setDiagnosticMessage(`401 Unauthorized 진단: 키 인증 실패 또는 테이블 GRANT 권한 누락입니다. ① 1단계 SQL의 GRANT 문 실행 여부와 ② Supabase Dashboard → API Keys의 Publishable Key(sb_publishable_...)를 확인하세요. (상세: ${error.message})`, 'error');
+          } else {
+            setDiagnosticMessage(`테이블 조회 실패 (${error.message}). 1단계 SQL로 bigongsam_decks 테이블·GRANT·RLS 정책을 먼저 생성했는지 확인하세요.`, 'error');
+          }
+          showToast('Supabase 조회 실패 — 진단 메시지를 확인하세요.', 'wrong');
+          return;
+        }
+        supabaseClient = client;
+        supabaseConnected = true;
+        supabaseConfig = { url, anonKey };
+        localStorage.setItem(STORAGE_SB_CONFIG_KEY, JSON.stringify(supabaseConfig));
+        updateCloudBadgeUI();
+        setDiagnosticMessage('연결 성공: @supabase/supabase-js v2 createClient로 bigongsam_decks 조회가 정상 확인되었습니다.', 'success');
+        await pullAllFromSupabase(false);
+        showToast('☁️ Supabase 연결 성공!', 'success');
+      } catch (err) {
+        setDiagnosticMessage(`연결 예외: ${err?.message || '네트워크 또는 URL 형식을 확인하세요.'}`, 'error');
+        showToast('Supabase 연결 오류', 'wrong');
+      }
+    }
+
+    function disconnectSupabase() {
+      supabaseClient = null;
+      supabaseConnected = false;
+      localStorage.removeItem(STORAGE_SB_CONFIG_KEY);
+      updateCloudBadgeUI();
+      setDiagnosticMessage('', 'error');
+      showToast('클라우드 연결이 해제되었습니다.', 'info');
+    }
+
+    function copySupabaseSql() {
+      const sql = document.getElementById('supabase-sql-block').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = sql; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('SQL이 복사되었습니다.', 'success'); } catch (e) { showToast('복사 실패', 'wrong'); }
+      ta.remove();
+    }
+
+    async function syncDecksToSupabase(decksArray) {
+      if (!supabaseConnected || !supabaseClient || !decksArray.length) return { error: null };
+      try {
+        const { error } = await supabaseClient.from('bigongsam_decks').upsert(decksArray.map(w => ({
+          code: w.code, name: w.name, book_title: w.bookTitle || '', spine_color: w.spineColor || '#E86A33',
+          badge_bg: w.badgeBg || '#FDF0E9', badge_text: w.badgeText || '#C8521E', is_builtin: Boolean(w.isBuiltin)
+        })), { onConflict: 'code' });
+        return { error };
+      } catch (e) { return { error: e }; }
+    }
+
+    async function syncQuestionsToSupabase(qArray) {
+      if (!supabaseConnected || !supabaseClient || !qArray.length) return { error: null };
+      try {
+        for (let i = 0; i < qArray.length; i += 200) {
+          const { error } = await supabaseClient.from('bigongsam_questions').upsert(qArray.slice(i, i + 200).map(q => ({
+            id: q.id, subject: q.subject, book_title: q.bookTitle || '', chapter: q.chapter || '',
+            q: q.q, options: q.options, answer: q.answer, explanation: q.explanation || ''
+          })), { onConflict: 'id' });
+          if (error) return { error };
+        }
+        return { error: null };
+      } catch (e) { return { error: e }; }
+    }
+
+    async function syncUserProgressToSupabase(user) {
+      if (!supabaseConnected || !supabaseClient || !user) return { error: null };
+      try {
+        const { error } = await supabaseClient.from('bigongsam_progress').upsert({
+          nickname: user.nickname, pin: user.pin || '', streak: user.streak || 1, last_study_date: user.lastStudyDate || '',
+          daily_counts: user.dailyCounts || {}, solved_map: user.solvedMap || {}, wrong_notes: user.wrongNotes || {},
+          memos: user.memos || {}, updated_at: new Date().toISOString()
+        }, { onConflict: 'nickname' });
+        return { error };
+      } catch (e) { return { error: e }; }
+    }
+
+    async function pushAllLocalToSupabase() {
+      if (!supabaseConnected || !supabaseClient) { showToast('먼저 Supabase를 연결하세요.', 'wrong'); return; }
+      const decks = getAllWorkbookList();
+      const qs = getAllQuestions();
+      const users = Object.values(usersMap);
+      const r1 = await syncDecksToSupabase(decks);
+      if (r1?.error) { showToast(`문제집 업로드 오류: ${r1.error.message}`, 'wrong'); return; }
+      const r2 = await syncQuestionsToSupabase(qs);
+      if (r2?.error) { showToast(`문항 업로드 오류: ${r2.error.message}`, 'wrong'); return; }
+      for (const u of users) {
+        const r3 = await syncUserProgressToSupabase(u);
+        if (r3?.error) { showToast(`프로필 업로드 오류: ${r3.error.message}`, 'wrong'); return; }
+      }
+      showToast(`⬆️ 클라우드 업로드 완료 (문제집 ${decks.length} · 문항 ${qs.length} · 프로필 ${users.length})`, 'success');
+    }
+
+    async function pullAllFromSupabase(notify = true) {
+      if (!supabaseConnected || !supabaseClient) { if (notify) showToast('먼저 Supabase를 연결하세요.', 'wrong'); return; }
+      try {
+        const { data: deckRows, error: deckErr } = await supabaseClient.from('bigongsam_decks').select('*');
+        if (deckErr) throw deckErr;
+        if (Array.isArray(deckRows)) {
+          const existing = new Set(customWorkbooks.map(w => w.code));
+          deckRows.forEach(r => {
+            if (!BUILTIN_WORKBOOKS[r.code] && !existing.has(r.code)) {
+              customWorkbooks.push({ code: r.code, name: r.name, bookTitle: r.book_title || '클라우드 문제집', shortBook: r.name, spineColor: r.spine_color || '#E86A33', badgeBg: r.badge_bg || '#FDF0E9', badgeText: r.badge_text || '#C8521E', isBuiltin: false });
+              existing.add(r.code);
+            }
+          });
+          saveCustomWorkbooksLocal();
+        }
+        // Paginate bigongsam_questions (1000 rows per page) so 1000+ bank loads completely
+        const builtinIds = new Set(BUILTIN_QUESTIONS.map(q => q.id));
+        const localIds = new Set(customQuestions.map(q => q.id));
+        const pageSize = 1000;
+        let from = 0;
+        let added = 0;
+        while (true) {
+          const { data: qRows, error: qErr } = await supabaseClient.from('bigongsam_questions').select('*').order('created_at', { ascending: true }).range(from, from + pageSize - 1);
+          if (qErr) throw qErr;
+          if (!Array.isArray(qRows) || qRows.length === 0) break;
+          qRows.forEach(r => {
+            if (!builtinIds.has(r.id) && !localIds.has(r.id) && Array.isArray(r.options)) {
+              customQuestions.push({ id: r.id, subject: r.subject, bookTitle: r.book_title || '', chapter: r.chapter || '', q: r.q, options: r.options, answer: Number(r.answer) || 0, explanation: r.explanation || '' });
+              localIds.add(r.id); added++;
+            }
+          });
+          if (qRows.length < pageSize) break;
+          from += pageSize;
+        }
+        saveCustomQuestionsLocal();
+
+        // Pull & merge user progress profiles
+        const { data: progRows, error: progErr } = await supabaseClient.from('bigongsam_progress').select('*');
+        if (!progErr && Array.isArray(progRows)) {
+          progRows.forEach(r => {
+            if (!r.nickname) return;
+            const local = usersMap[r.nickname];
+            if (!local) {
+              usersMap[r.nickname] = {
+                nickname: r.nickname, pin: r.pin || '', createdAt: r.updated_at || new Date().toISOString(),
+                dailyGoal: 20, streak: r.streak || 1, lastStudyDate: r.last_study_date || '',
+                dailyCounts: r.daily_counts || {}, solvedMap: r.solved_map || {},
+                wrongNotes: r.wrong_notes || {}, memos: r.memos || {}
+              };
+            } else {
+              local.streak = Math.max(local.streak || 1, r.streak || 1);
+              if (r.last_study_date && (!local.lastStudyDate || r.last_study_date > local.lastStudyDate)) local.lastStudyDate = r.last_study_date;
+              local.dailyCounts = { ...(r.daily_counts || {}), ...(local.dailyCounts || {}) };
+              local.solvedMap = { ...(r.solved_map || {}), ...(local.solvedMap || {}) };
+              local.wrongNotes = { ...(r.wrong_notes || {}), ...(local.wrongNotes || {}) };
+              local.memos = { ...(r.memos || {}), ...(local.memos || {}) };
+            }
+          });
+          saveUsersLocal();
+        }
+
+        populateAllWorkbookSelects();
+        updateHeaderAndBadges();
+        if (currentTab === 'home') renderHomeView();
+        if (currentTab === 'wrong') renderWrongNoteView();
+        if (currentTab === 'share') renderShareManageView();
+        if (!activeNickname) renderLoginScreen();
+        if (notify) showToast(`⬇️ 동기화 완료 (신규 ${added}문항 · 총 ${getAllQuestions().length}문항)`, 'success');
+      } catch (e) { if (notify) showToast(`동기화 오류: ${e?.message || '알 수 없음'}`, 'wrong'); }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      let cls = 'bg-paper-ink text-white border-paper-ink';
+      if (type === 'success') cls = 'bg-paper-correct text-white border-paper-correct';
+      if (type === 'wrong') cls = 'bg-paper-wrong text-white border-paper-wrong';
+      if (type === 'accent') cls = 'bg-paper-accent text-white border-paper-accent';
+      el.className = `px-4 py-2.5 rounded-xl border shadow-paperHover text-xs sm:text-sm font-bold pointer-events-auto fade-in ${cls}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2800);
+    }
+
+    function openConfirmModal(title, desc, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-desc').textContent = desc;
+      confirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+    function closeConfirmModal() { document.getElementById('confirm-modal').classList.add('hidden'); confirmCallback = null; }
+    document.getElementById('confirm-modal-ok').addEventListener('click', () => { const cb = confirmCallback; closeConfirmModal(); if (cb) cb(); });
+
+    function renderWorkbookColorPicker() {
+      document.getElementById('wb-color-picker').innerHTML = WORKBOOK_COLOR_THEMES.map(t => {
+        const sel = wbModalContext.selectedThemeId === t.id;
+        return `<button type="button" onclick="selectWorkbookTheme('${t.id}')" class="px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 btn-tactile ${sel ? 'ring-2 ring-paper-ink border-paper-ink' : 'border-paper-border opacity-80'}" style="background:${t.badgeBg}; color:${t.badgeText}"><span class="w-2.5 h-2.5 rounded-full" style="background:${t.spineColor}"></span><span>${t.label}</span></button>`;
+      }).join('');
+    }
+    function selectWorkbookTheme(id) { wbModalContext.selectedThemeId = id; renderWorkbookColorPicker(); }
+
+    function openCreateWorkbookModal(originTab = 'home') {
+      wbModalContext = { mode: 'CREATE', editCode: null, originTab, selectedThemeId: WORKBOOK_COLOR_THEMES[customWorkbooks.length % WORKBOOK_COLOR_THEMES.length].id };
+      document.getElementById('wb-modal-title').textContent = '새 문제집 만들기';
+      document.getElementById('wb-modal-submit-btn').textContent = '문제집 생성';
+      document.getElementById('wb-modal-name').value = '';
+      document.getElementById('wb-modal-desc').value = '';
+      renderWorkbookColorPicker();
+      document.getElementById('workbook-modal').classList.remove('hidden');
+    }
+
+    function openEditWorkbookModal(wbCode) {
+      const wb = customWorkbooks.find(w => w.code === wbCode);
+      if (!wb) return;
+      const found = WORKBOOK_COLOR_THEMES.find(t => t.spineColor === wb.spineColor) || WORKBOOK_COLOR_THEMES[0];
+      wbModalContext = { mode: 'EDIT', editCode: wbCode, originTab: currentTab, selectedThemeId: found.id };
+      document.getElementById('wb-modal-title').textContent = '문제집 수정';
+      document.getElementById('wb-modal-submit-btn').textContent = '수정 저장';
+      document.getElementById('wb-modal-name').value = wb.name;
+      document.getElementById('wb-modal-desc').value = wb.bookTitle || '';
+      renderWorkbookColorPicker();
+      document.getElementById('workbook-modal').classList.remove('hidden');
+    }
+    function closeWorkbookModal() { document.getElementById('workbook-modal').classList.add('hidden'); }
+
+    async function handleWorkbookModalSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('wb-modal-name').value.trim();
+      const desc = document.getElementById('wb-modal-desc').value.trim() || '사용자 맞춤 문제집';
+      if (!name) return;
+      const theme = WORKBOOK_COLOR_THEMES.find(t => t.id === wbModalContext.selectedThemeId) || WORKBOOK_COLOR_THEMES[0];
+      if (wbModalContext.mode === 'CREATE') {
+        const newCode = `WB_${Date.now().toString(36).toUpperCase()}`;
+        const newWb = { code: newCode, name, bookTitle: desc, shortBook: name, spineColor: theme.spineColor, badgeBg: theme.badgeBg, badgeText: theme.badgeText, isBuiltin: false };
+        customWorkbooks.push(newWb);
+        saveCustomWorkbooksLocal();
+        syncDecksToSupabase([newWb]);
+        if (!quizConfig.subjects.includes(newCode)) quizConfig.subjects.push(newCode);
+        closeWorkbookModal();
+        populateAllWorkbookSelects(newCode);
+        if (currentTab === 'home') renderHomeView();
+        if (currentTab === 'add') renderAddQuestionView(newCode);
+        if (currentTab === 'share') renderShareManageView();
+        showToast(`'${name}' 문제집이 생성되었습니다.`, 'success');
+      } else {
+        const idx = customWorkbooks.findIndex(w => w.code === wbModalContext.editCode);
+        if (idx >= 0) {
+          customWorkbooks[idx] = { ...customWorkbooks[idx], name, bookTitle: desc, shortBook: name, spineColor: theme.spineColor, badgeBg: theme.badgeBg, badgeText: theme.badgeText };
+          saveCustomWorkbooksLocal();
+          syncDecksToSupabase([customWorkbooks[idx]]);
+          closeWorkbookModal();
+          populateAllWorkbookSelects(wbModalContext.editCode);
+          if (currentTab === 'home') renderHomeView();
+          if (currentTab === 'share') renderShareManageView();
+          showToast(`'${name}' 문제집이 수정되었습니다.`, 'success');
+        }
+      }
+    }
+
+    function deleteCustomWorkbook(wbCode) {
+      const wb = customWorkbooks.find(w => w.code === wbCode);
+      if (!wb) return;
+      openConfirmModal(`'${wb.name}' 삭제`, '이 문제집과 포함된 문항을 삭제할까요?', async () => {
+        customWorkbooks = customWorkbooks.filter(w => w.code !== wbCode);
+        customQuestions = customQuestions.filter(q => q.subject !== wbCode);
+        quizConfig.subjects = quizConfig.subjects.filter(c => c !== wbCode);
+        saveCustomWorkbooksLocal(); saveCustomQuestionsLocal();
+        if (supabaseConnected && supabaseClient) {
+          try {
+            await supabaseClient.from('bigongsam_questions').delete().eq('subject', wbCode);
+            await supabaseClient.from('bigongsam_decks').delete().eq('code', wbCode);
+          } catch (e) {}
+        }
+        populateAllWorkbookSelects();
+        if (currentTab === 'home') renderHomeView();
+        if (currentTab === 'share') renderShareManageView();
+      });
+    }
+
+    function populateAllWorkbookSelects(preferCode = null) {
+      const allWbs = getAllWorkbookList();
+      ['cq-subject', 'pdf-target-workbook', 'pdf-pre-workbook'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = preferCode || el.value;
+        const customOpts = customWorkbooks.map(w => `<option value="${escapeHtml(w.code)}">⭐ ${escapeHtml(w.name)} (${getSubjectQuestionCount(w.code)})</option>`).join('');
+        const builtinOpts = Object.values(BUILTIN_WORKBOOKS).map(w => `<option value="${escapeHtml(w.code)}">📘 ${escapeHtml(w.name)} (${getSubjectQuestionCount(w.code)})</option>`).join('');
+        el.innerHTML = (customOpts ? `<optgroup label="내 맞춤 문제집">${customOpts}</optgroup>` : '') + `<optgroup label="기본 5과목">${builtinOpts}</optgroup>`;
+        if (prev && allWbs.some(w => w.code === prev)) el.value = prev;
+        else if (id.startsWith('pdf-') && !prev) el.value = 'THEORY';
+      });
+      const filterEl = document.getElementById('manage-q-filter');
+      if (filterEl) {
+        const curr = filterEl.value || 'ALL';
+        filterEl.innerHTML = `<option value="ALL">전체 (${customQuestions.length})</option>` + allWbs.map(w => `<option value="${escapeHtml(w.code)}">${escapeHtml(w.name)}</option>`).join('');
+        filterEl.value = curr;
+      }
+    }
+
+    function syncPdfTargetWorkbook(val) {
+      const pre = document.getElementById('pdf-pre-workbook');
+      const tar = document.getElementById('pdf-target-workbook');
+      if (pre && pre.value !== val) pre.value = val;
+      if (tar && tar.value !== val) tar.value = val;
+    }
+
+    function renderLoginScreen() {
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('app-shell').classList.add('hidden');
+      updateCloudBadgeUI();
+      const validIds = new Set(getAllQuestions().map(q => q.id));
+      document.getElementById('saved-profiles-list').innerHTML = Object.keys(usersMap).map(name => {
+        const u = usersMap[name];
+        const wrongCnt = Object.keys(u.wrongNotes || {}).filter(id => validIds.has(id)).length;
+        return `<button type="button" onclick="handleProfileChipClick('${escapeHtml(name)}')" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-paper-bg hover:bg-paper-accentTint border border-paper-border text-left flex items-center gap-2 btn-tactile"><span class="w-6 h-6 rounded-lg bg-paper-accent/15 text-paper-accent font-extrabold text-xs flex items-center justify-center">${escapeHtml(name.slice(0, 1))}</span><div><div class="text-xs font-extrabold">${escapeHtml(name)} ${u.pin ? '🔒' : ''}</div><div class="text-[10px] text-paper-muted">오답 ${wrongCnt}개</div></div></button>`;
+      }).join('');
+    }
+
+    function handleProfileChipClick(nickname) {
+      const u = usersMap[nickname];
+      if (!u) return;
+      if (u.pin) {
+        pendingPinNickname = nickname;
+        document.getElementById('pin-modal-title').textContent = `${nickname} 프로필 입장`;
+        document.getElementById('pin-modal-input').value = '';
+        document.getElementById('pin-modal-error').textContent = '';
+        document.getElementById('pin-modal').classList.remove('hidden');
+      } else completeLogin(nickname);
+    }
+    function closePinModal() { document.getElementById('pin-modal').classList.add('hidden'); pendingPinNickname = null; }
+    function confirmPinModal() {
+      const u = usersMap[pendingPinNickname];
+      if (u && u.pin === document.getElementById('pin-modal-input').value.trim()) { const t = pendingPinNickname; closePinModal(); completeLogin(t); }
+      else document.getElementById('pin-modal-error').textContent = 'PIN 번호가 일치하지 않습니다.';
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const nickname = document.getElementById('login-nickname').value.trim();
+      const pin = document.getElementById('login-pin').value.trim();
+      if (!nickname) return;
+      if (pin && !/^\d{4}$/.test(pin)) { showToast('PIN은 숫자 4자리로 입력하세요.', 'wrong'); return; }
+      if (usersMap[nickname]) {
+        if (usersMap[nickname].pin && usersMap[nickname].pin !== pin) { showToast('PIN이 일치하지 않습니다.', 'wrong'); return; }
+      } else {
+        usersMap[nickname] = createDefaultUserProfile(nickname, pin);
+        saveUsersLocal();
+        syncUserProgressToSupabase(usersMap[nickname]);
+      }
+      document.getElementById('login-nickname').value = '';
+      document.getElementById('login-pin').value = '';
+      completeLogin(nickname);
+    }
+
+    function quickDemoLogin() {
+      const demo = '김조종 (데모)';
+      if (!usersMap[demo]) { usersMap[demo] = createDefaultUserProfile(demo, ''); saveUsersLocal(); }
+      completeLogin(demo);
+    }
+
+    function completeLogin(nickname) {
+      activeNickname = nickname;
+      try { sessionStorage.setItem(STORAGE_SESSION_KEY, nickname); } catch (e) {}
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      populateAllWorkbookSelects();
+      updateHeaderAndBadges();
+      switchTab('home');
+    }
+
+    function logoutProfile() {
+      quizSession.active = false; activeNickname = null;
+      try { sessionStorage.removeItem(STORAGE_SESSION_KEY); } catch (e) {}
+      renderLoginScreen();
+    }
+
+    function updateHeaderAndBadges() {
+      const u = getCurrentUser();
+      if (!u) return;
+      document.getElementById('header-user-name').textContent = u.nickname;
+      document.getElementById('header-streak-badge').textContent = `🔥${u.streak || 1}일`;
+      const validIds = new Set(getAllQuestions().map(q => q.id));
+      const wrongCount = Object.keys(u.wrongNotes || {}).filter(id => validIds.has(id)).length;
+      document.getElementById('top-wrong-badge').textContent = wrongCount;
+      document.getElementById('mobile-wrong-badge').textContent = wrongCount;
+      updateCloudBadgeUI();
+    }
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      ['home', 'quiz', 'wrong', 'pdf', 'add', 'share'].forEach(v => document.getElementById(`view-${v}`).classList.add('hidden'));
+      document.getElementById(`view-${tabName}`).classList.remove('hidden');
+      const navTarget = tabName === 'quiz' ? 'home' : tabName;
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.getAttribute('data-nav') === navTarget;
+        btn.classList.toggle('bg-paper-surface', active); btn.classList.toggle('text-paper-accent', active);
+        btn.classList.toggle('shadow-sm', active); btn.classList.toggle('text-paper-muted', !active);
+      });
+      populateAllWorkbookSelects(); updateHeaderAndBadges();
+      if (tabName === 'home') renderHomeView();
+      if (tabName === 'wrong') renderWrongNoteView();
+      if (tabName === 'pdf') renderPdfTabState();
+      if (tabName === 'add') renderAddQuestionView();
+      if (tabName === 'share') renderShareManageView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderHomeView() {
+      const u = getCurrentUser();
+      if (!u) return;
+      document.getElementById('today-date-label').textContent = getKoreanTodayFormatted();
+      const today = getTodayDateStr();
+      const todayCnt = (u.dailyCounts && u.dailyCounts[today]) || 0;
+      const goal = u.dailyGoal || 20;
+      const pct = Math.min(100, Math.round((todayCnt / goal) * 100));
+      document.getElementById('stat-today-count').textContent = todayCnt;
+      document.getElementById('stat-daily-goal').textContent = goal;
+      document.getElementById('stat-goal-percent').textContent = `${pct}%`;
+      document.getElementById('stat-goal-bar').style.width = `${pct}%`;
+      const allQs = getAllQuestions();
+      const validIds = new Set(allQs.map(q => q.id));
+      const solvedList = Object.entries(u.solvedMap || {}).filter(([id]) => validIds.has(id)).map(([, v]) => v);
+      let att = 0, cor = 0;
+      solvedList.forEach(s => { att += (s.attempts || 0); cor += (s.correct || 0); });
+      document.getElementById('stat-total-solved').textContent = solvedList.length;
+      document.getElementById('stat-accuracy').textContent = `${att > 0 ? Math.round((cor / att) * 100) : 0}%`;
+      document.getElementById('stat-wrong-count').textContent = Object.keys(u.wrongNotes || {}).filter(id => validIds.has(id)).length;
+      document.getElementById('total-bank-badge').textContent = `총 ${allQs.length}문항`;
+      const allWbs = getAllWorkbookList();
+      document.getElementById('btn-toggle-all-subjects').textContent = allWbs.every(w => quizConfig.subjects.includes(w.code)) ? '전체 해제' : '전체 선택';
+      document.getElementById('subject-books-grid').innerHTML = allWbs.map(meta => {
+        const checked = quizConfig.subjects.includes(meta.code);
+        const subQs = allQs.filter(q => q.subject === meta.code);
+        return `<div style="--spine-color:${meta.spineColor}" onclick="toggleSubjectSelection('${meta.code}')" class="book-spine cursor-pointer rounded-2xl border p-4 pl-5 transition-all btn-tactile flex items-start justify-between gap-3 ${checked ? 'bg-paper-surface border-paper-accent shadow-paper ring-1 ring-paper-accent/30' : 'bg-paper-soft/50 border-paper-border opacity-75'}"><div class="space-y-1 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.isBuiltin ? meta.code : '내 문제집')}</span><span class="text-sm sm:text-base font-extrabold">${escapeHtml(meta.name)}</span><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-paper-accentTint text-paper-accent">${subQs.length}문항</span></div><p class="text-xs text-paper-muted">${escapeHtml(meta.bookTitle)}</p></div><div class="w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${checked ? 'bg-paper-accent border-paper-accent text-white' : 'bg-paper-surface border-paper-border text-transparent'}">✓</div></div>`;
+      }).join('');
+      renderQuizOptionButtons();
+    }
+
+    function toggleSubjectSelection(code) { const i = quizConfig.subjects.indexOf(code); if (i >= 0) quizConfig.subjects.splice(i, 1); else quizConfig.subjects.push(code); renderHomeView(); }
+    function toggleAllSubjects() { const codes = getAllWorkbookList().map(w => w.code); quizConfig.subjects = quizConfig.subjects.length === codes.length ? [] : [...codes]; renderHomeView(); }
+    function setQuizOption(k, v) { quizConfig[k] = v; renderQuizOptionButtons(); }
+    function renderQuizOptionButtons() {
+      document.querySelectorAll('.opt-count-btn').forEach(b => { const on = String(quizConfig.count) === b.getAttribute('data-count'); b.className = `opt-count-btn min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold btn-tactile ${on ? 'bg-paper-accent text-white border-paper-accent' : 'bg-paper-bg text-paper-ink border-paper-border'}`; });
+      document.querySelectorAll('.opt-filter-btn').forEach(b => { const on = quizConfig.filter === b.getAttribute('data-filter'); b.className = `opt-filter-btn min-h-[44px] px-3 rounded-xl border text-xs sm:text-sm font-bold btn-tactile ${on ? 'bg-paper-accent text-white border-paper-accent' : 'bg-paper-bg text-paper-ink border-paper-border'}`; });
+      document.querySelectorAll('.opt-mode-btn').forEach(b => { const on = quizConfig.mode === b.getAttribute('data-mode'); b.className = `opt-mode-btn min-h-[48px] px-3.5 py-2.5 rounded-xl border text-left btn-tactile ${on ? 'bg-paper-accentTint border-paper-accent ring-1 ring-paper-accent/30' : 'bg-paper-bg border-paper-border'}`; });
+    }
+
+    function quickStartDailyQuiz() { if (!quizConfig.subjects.length) quizConfig.subjects = getAllWorkbookList().map(w => w.code); startQuizWithPool({ subjects: quizConfig.subjects, count: 10, filter: 'UNSOLVED', mode: 'IMMEDIATE' }); }
+    function startConfiguredQuiz() { if (!quizConfig.subjects.length) { showToast('문제집을 선택하세요.', 'wrong'); return; } startQuizWithPool(quizConfig); }
+
+    function startQuizWithPool({ subjects, count, filter, mode, explicitQuestions = null }) {
+      const u = getCurrentUser();
+      if (!u) return;
+      let pool = explicitQuestions ? [...explicitQuestions] : shuffleArray(getAllQuestions().filter(q => subjects.includes(q.subject)));
+      if (!explicitQuestions) {
+        if (!pool.length) { showToast('문항이 없습니다.', 'wrong'); return; }
+        if (filter === 'WRONG') {
+          pool = pool.filter(q => u.wrongNotes && u.wrongNotes[q.id]);
+        } else if (filter === 'UNSOLVED') {
+          const solved = u.solvedMap || {};
+          const unsolved = pool.filter(q => !solved[q.id]);
+          const alreadySolved = pool.filter(q => Boolean(solved[q.id]));
+          pool = [...unsolved, ...alreadySolved];
+        }
+        if (count !== 'ALL') pool = pool.slice(0, Number(count));
+      }
+      if (!pool.length) { showToast('출제할 문항이 없습니다.', 'wrong'); return; }
+      quizSession = { active: true, finished: false, mode: mode || 'IMMEDIATE', questions: pool, index: 0, choices: {}, revealed: {}, graded: {}, missedRound: [] };
+      switchTab('quiz');
+      document.getElementById('quiz-question-card').classList.remove('hidden');
+      document.getElementById('quiz-result-card').classList.add('hidden');
+      renderActiveQuizQuestion();
+    }
+
+    function renderActiveQuizQuestion() {
+      const u = getCurrentUser();
+      const q = quizSession.questions[quizSession.index];
+      if (!q || !u) return;
+      const total = quizSession.questions.length, curr = quizSession.index + 1, meta = getWorkbookMeta(q.subject);
+      document.getElementById('quiz-mode-pill').textContent = quizSession.mode === 'IMMEDIATE' ? '즉시 채점' : '실전 모의고사';
+      document.getElementById('quiz-progress-text').textContent = `${curr} / ${total}`;
+      document.getElementById('quiz-progress-bar').style.width = `${Math.round((curr / total) * 100)}%`;
+      const sb = document.getElementById('quiz-subject-badge'); sb.textContent = meta.name; sb.style.backgroundColor = meta.badgeBg; sb.style.color = meta.badgeText;
+      document.getElementById('quiz-chapter-badge').textContent = q.chapter || '단원 미지정';
+      document.getElementById('quiz-book-label').textContent = q.bookTitle || meta.shortBook;
+      document.getElementById('quiz-stem').textContent = `Q${curr}. ${q.q}`;
+      const bookmarked = u.wrongNotes && Boolean(u.wrongNotes[q.id]);
+      document.getElementById('quiz-bookmark-label').textContent = bookmarked ? '⭐ 보관됨' : '☆ 오답보관';
+      const picked = quizSession.choices[q.id];
+      const revealed = quizSession.mode === 'IMMEDIATE' && Boolean(quizSession.revealed[q.id]);
+      document.getElementById('quiz-options-list').innerHTML = q.options.map((opt, idx) => {
+        let box = 'bg-paper-bg hover:bg-paper-soft border-paper-border text-paper-ink';
+        if (revealed) {
+          if (idx === q.answer) box = 'bg-paper-correctTint border-paper-correct ring-1 ring-paper-correct/40';
+          else if (picked === idx) box = 'bg-paper-wrongTint border-paper-wrong';
+        } else if (picked === idx) box = 'bg-paper-accentTint border-paper-accent';
+        return `<button type="button" onclick="selectQuizOption(${idx})" class="w-full min-h-[52px] px-4 py-3 rounded-xl border text-left flex items-center gap-3 btn-tactile ${box}"><span class="w-7 h-7 rounded-lg border text-xs font-extrabold flex items-center justify-center shrink-0 bg-paper-surface">${CIRCLED_NUMS[idx]}</span><span class="text-sm font-semibold">${escapeHtml(opt)}</span></button>`;
+      }).join('');
+      document.getElementById('quiz-reveal-bar').classList.toggle('hidden', !(quizSession.mode === 'IMMEDIATE' && !revealed));
+      const expBox = document.getElementById('quiz-explanation-box');
+      if (revealed) {
+        expBox.classList.remove('hidden');
+        document.getElementById('quiz-correct-num-badge').textContent = `정답 ${CIRCLED_NUMS[q.answer]}`;
+        document.getElementById('quiz-feedback-title').textContent = picked === q.answer ? '정답입니다!' : '오답 · 오답노트 자동 기록됨';
+        document.getElementById('quiz-exp-body').textContent = q.explanation || `정답은 ${CIRCLED_NUMS[q.answer]} 입니다.`;
+        document.getElementById('quiz-memo-input').value = (u.memos && u.memos[q.id]) || '';
+      } else expBox.classList.add('hidden');
+      document.getElementById('btn-quiz-prev').disabled = quizSession.index === 0;
+      document.getElementById('btn-quiz-next').textContent = curr === total ? '결과 요약 보기 ✓' : '다음 문제 →';
+    }
+
+    function recordQuestionGrade(q, pickedIdx) {
+      const u = getCurrentUser();
+      if (!u || quizSession.graded[q.id]) return;
+      quizSession.graded[q.id] = true;
+      const isCor = pickedIdx === q.answer;
+      const today = getTodayDateStr();
+      if (u.lastStudyDate !== today) {
+        if (u.lastStudyDate) {
+          const prevDate = new Date(u.lastStudyDate + 'T00:00:00');
+          const currDate = new Date(today + 'T00:00:00');
+          const diffDays = Math.round((currDate - prevDate) / 86400000);
+          u.streak = diffDays === 1 ? (u.streak || 1) + 1 : 1;
+        } else {
+          u.streak = Math.max(1, u.streak || 1);
+        }
+        u.lastStudyDate = today;
+      }
+      u.dailyCounts = u.dailyCounts || {}; u.dailyCounts[today] = (u.dailyCounts[today] || 0) + 1;
+      u.solvedMap = u.solvedMap || {};
+      const prev = u.solvedMap[q.id] || { attempts: 0, correct: 0 };
+      u.solvedMap[q.id] = { attempts: prev.attempts + 1, correct: prev.correct + (isCor ? 1 : 0) };
+      if (!isCor) {
+        u.wrongNotes = u.wrongNotes || {};
+        const pw = u.wrongNotes[q.id] || { wrongCount: 0 };
+        u.wrongNotes[q.id] = { wrongCount: pw.wrongCount + 1, lastWrongDate: new Date().toISOString() };
+      }
+      saveUsersLocal(); syncUserProgressToSupabase(u); updateHeaderAndBadges();
+    }
+
+    function selectQuizOption(idx) {
+      const q = quizSession.questions[quizSession.index];
+      if (!q) return;
+      if (quizSession.mode === 'IMMEDIATE') {
+        if (quizSession.revealed[q.id]) return;
+        quizSession.choices[q.id] = idx; quizSession.revealed[q.id] = true;
+        recordQuestionGrade(q, idx); renderActiveQuizQuestion();
+      } else { quizSession.choices[q.id] = idx; renderActiveQuizQuestion(); }
+    }
+
+    function revealAnswerDirectly() { const q = quizSession.questions[quizSession.index]; if (q) { quizSession.revealed[q.id] = true; renderActiveQuizQuestion(); } }
+    function saveCurrentQuestionMemo() {
+      const u = getCurrentUser(); const q = quizSession.questions[quizSession.index];
+      if (!u || !q) return;
+      u.memos = u.memos || {}; u.memos[q.id] = document.getElementById('quiz-memo-input').value.trim();
+      saveUsersLocal(); syncUserProgressToSupabase(u); showToast('메모 저장됨', 'success');
+    }
+    function toggleManualWrongBookmark() {
+      const u = getCurrentUser(); const q = quizSession.questions[quizSession.index];
+      if (!u || !q) return;
+      u.wrongNotes = u.wrongNotes || {};
+      if (u.wrongNotes[q.id]) delete u.wrongNotes[q.id]; else u.wrongNotes[q.id] = { wrongCount: 1, lastWrongDate: new Date().toISOString() };
+      saveUsersLocal(); syncUserProgressToSupabase(u); updateHeaderAndBadges(); renderActiveQuizQuestion();
+    }
+    function prevQuizQuestion() { if (quizSession.index > 0) { quizSession.index--; renderActiveQuizQuestion(); } }
+    function nextQuizQuestion() { if (quizSession.index < quizSession.questions.length - 1) { quizSession.index++; renderActiveQuizQuestion(); } else finishQuizSession(); }
+    function exitQuizToHome() { quizSession.active = false; switchTab('home'); }
+
+    function finishQuizSession() {
+      let cor = 0; const missed = [];
+      quizSession.questions.forEach(q => {
+        const p = quizSession.choices[q.id];
+        if (p !== undefined && p !== null) { recordQuestionGrade(q, p); if (p === q.answer) cor++; else missed.push(q); }
+        else { if (quizSession.mode === 'EXAM') recordQuestionGrade(q, -1); missed.push(q); }
+      });
+      quizSession.finished = true; quizSession.missedRound = missed;
+      const total = quizSession.questions.length, pct = Math.round((cor / total) * 100);
+      document.getElementById('quiz-question-card').classList.add('hidden');
+      document.getElementById('quiz-result-card').classList.remove('hidden');
+      document.getElementById('result-percent').textContent = `${pct}%`;
+      document.getElementById('result-score').textContent = `${cor} / ${total}`;
+      document.getElementById('result-missed-count').textContent = `${missed.length}`;
+      document.getElementById('btn-retry-missed').classList.toggle('hidden', missed.length === 0);
+      document.getElementById('result-missed-list').innerHTML = missed.map(q => `<div class="rounded-2xl bg-paper-bg border border-paper-border p-4"><p class="text-sm font-extrabold">${escapeHtml(q.q)}</p><p class="text-xs text-paper-correct font-bold mt-1">정답: ${CIRCLED_NUMS[q.answer]} ${escapeHtml(q.options[q.answer])}</p></div>`).join('');
+    }
+    function retryMissedFromRound() { if (quizSession.missedRound.length) startQuizWithPool({ explicitQuestions: shuffleArray(quizSession.missedRound), mode: 'IMMEDIATE' }); }
+
+    function renderWrongNoteView() {
+      const u = getCurrentUser(); if (!u) return;
+      const qMap = new Map(getAllQuestions().map(q => [q.id, q]));
+      const kw = (document.getElementById('wrong-search-input')?.value || '').trim().toLowerCase();
+      const sortBy = document.getElementById('wrong-sort-select')?.value || 'recent';
+      let items = Object.keys(u.wrongNotes || {}).map(id => ({ q: qMap.get(id), info: u.wrongNotes[id], memo: (u.memos && u.memos[id]) || '' })).filter(x => x.q);
+      if (wrongFilterSubject !== 'ALL') items = items.filter(x => x.q.subject === wrongFilterSubject);
+      if (kw) {
+        items = items.filter(x =>
+          x.q.q.toLowerCase().includes(kw) ||
+          (x.q.chapter || '').toLowerCase().includes(kw) ||
+          (x.q.explanation || '').toLowerCase().includes(kw) ||
+          x.memo.toLowerCase().includes(kw)
+        );
+      }
+      items.sort((a, b) => {
+        if (sortBy === 'frequent') return (b.info.wrongCount || 1) - (a.info.wrongCount || 1);
+        return String(b.info.lastWrongDate || '').localeCompare(String(a.info.lastWrongDate || ''));
+      });
+      document.getElementById('wrong-total-pill').textContent = `${items.length}문항`;
+      const chips = [{ code: 'ALL', label: '전체' }, ...getAllWorkbookList().map(w => ({ code: w.code, label: w.name }))];
+      document.getElementById('wrong-subject-chips').innerHTML = chips.map(c => `<button type="button" onclick="wrongFilterSubject='${c.code}'; renderWrongNoteView();" class="min-h-[34px] px-3 py-1 rounded-xl border text-xs font-bold ${wrongFilterSubject === c.code ? 'bg-paper-accent text-white border-paper-accent' : 'bg-paper-bg border-paper-border'}">${escapeHtml(c.label)}</button>`).join('');
+      document.getElementById('wrong-cards-container').innerHTML = items.length ? items.map(({ q, info, memo }) => {
+        const meta = getWorkbookMeta(q.subject);
+        return `<article class="bg-paper-surface border border-paper-border rounded-2xl p-5 shadow-paper space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><div class="flex items-center gap-1.5"><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.name)}</span><span class="text-xs font-extrabold text-paper-wrong">오답 ${info.wrongCount || 1}회</span></div><button type="button" onclick="graduateWrongQuestion('${q.id}')" class="px-3 py-1 rounded-xl bg-paper-correctTint text-paper-correct text-xs font-extrabold btn-tactile">🎓 졸업</button></div><h3 class="text-base font-extrabold">${escapeHtml(q.q)}</h3><p class="text-xs text-paper-correct font-bold">정답: ${CIRCLED_NUMS[q.answer]} ${escapeHtml(q.options[q.answer])}</p>${q.explanation ? `<p class="text-xs text-paper-muted leading-relaxed">${escapeHtml(q.explanation)}</p>` : ''}${memo ? `<p class="text-xs bg-paper-bg border border-paper-border rounded-lg px-3 py-2 text-paper-ink">✍️ ${escapeHtml(memo)}</p>` : ''}</article>`;
+      }).join('') : '<div class="bg-paper-surface border border-paper-border rounded-2xl p-8 text-center text-sm text-paper-muted">보관된 오답이 없습니다.</div>';
+    }
+    function graduateWrongQuestion(qId) { const u = getCurrentUser(); if (!u) return; delete u.wrongNotes[qId]; saveUsersLocal(); syncUserProgressToSupabase(u); updateHeaderAndBadges(); renderWrongNoteView(); }
+    function startWrongNoteQuiz() { const u = getCurrentUser(); const qMap = new Map(getAllQuestions().map(q => [q.id, q])); const list = Object.keys(u?.wrongNotes || {}).map(id => qMap.get(id)).filter(Boolean); startQuizWithPool({ explicitQuestions: shuffleArray(list), mode: 'IMMEDIATE' }); }
+
+    function getPdfChunkInfo() {
+      if (!loadedPdfDoc) return null;
+      const totalPages = loadedPdfDoc.numPages;
+      const totalChunks = Math.max(1, Math.ceil(totalPages / PDF_CHUNK_SIZE));
+      const visited = Array.isArray(pdfChunkHistory[loadedPdfFingerprint]) ? pdfChunkHistory[loadedPdfFingerprint] : [];
+      let nextChunkIdx = 0;
+      for (let i = 0; i < totalChunks; i++) {
+        if (!visited.includes(i)) { nextChunkIdx = i; break; }
+      }
+      const wrapped = visited.length >= totalChunks;
+      if (wrapped) nextChunkIdx = 0;
+      const startP = nextChunkIdx * PDF_CHUNK_SIZE + 1;
+      const endP = Math.min(totalPages, startP + PDF_CHUNK_SIZE - 1);
+      return { totalPages, totalChunks, visited, nextChunkIdx, wrapped, startP, endP };
+    }
+
+    function updatePdfChunkStatusLabel() {
+      const label = document.getElementById('pdf-chunk-status-label');
+      if (!label) return;
+      const info = getPdfChunkInfo();
+      if (!info) { label.textContent = 'PDF 파일을 먼저 선택하세요'; return; }
+      const pct = Math.min(100, Math.round((info.visited.length / info.totalChunks) * 100));
+      label.textContent = info.wrapped
+        ? `전체 ${info.totalChunks}구간 1회 순환 완료 (100%) · 다시 ${info.startP}~${info.endP}쪽부터 순환`
+        : `진도: ${info.visited.length} / ${info.totalChunks}구간 (${pct}%) · 다음 자동 구간: ${info.startP}~${info.endP}쪽`;
+    }
+
+    function resetPdfChunkHistory() {
+      if (!loadedPdfFingerprint) { showToast('PDF 파일을 먼저 선택하세요.', 'info'); return; }
+      delete pdfChunkHistory[loadedPdfFingerprint];
+      savePdfChunkHistory();
+      updatePdfChunkStatusLabel();
+      showToast('이 PDF의 구간 순환 기록을 초기화했습니다.', 'info');
+    }
+
+    function renderPdfTabState() {
+      const isA = pdfConfig.mainCategory === 'MODE_A';
+      document.getElementById('btn-cat-mode-a').className = `p-4 rounded-xl border text-left btn-tactile ${isA ? 'bg-paper-accentTint border-paper-accent ring-2 ring-paper-accent/30' : 'bg-paper-surface border-paper-border opacity-80'}`;
+      document.getElementById('btn-cat-mode-b').className = `p-4 rounded-xl border text-left btn-tactile ${!isA ? 'bg-paper-accentTint border-paper-accent ring-2 ring-paper-accent/30' : 'bg-paper-surface border-paper-border opacity-80'}`;
+      document.getElementById('pdf-mode-a-box').classList.toggle('hidden', !isA);
+      document.getElementById('pdf-mode-b-box').classList.toggle('hidden', isA);
+      const isVision = pdfConfig.subEngineA === 'A_VISION_BATCH';
+      const btnVis = document.getElementById('btn-sub-a-vision');
+      const btnOff = document.getElementById('btn-sub-a-offline');
+      if (btnVis) btnVis.className = `p-3 rounded-xl border text-left btn-tactile ${isVision ? 'bg-paper-accentTint border-paper-accent ring-1 ring-paper-accent/40' : 'bg-paper-bg border-paper-border opacity-80'}`;
+      if (btnOff) btnOff.className = `p-3 rounded-xl border text-left btn-tactile ${!isVision ? 'bg-paper-accentTint border-paper-accent ring-1 ring-paper-accent/40' : 'bg-paper-bg border-paper-border opacity-80'}`;
+      const runLbl = document.getElementById('btn-run-pdf-label');
+      if (runLbl) {
+        if (isA) {
+          runLbl.textContent = isVision ? '🚀 모드 A: 대량 연속 AI Vision OCR 시작' : '⚡ 모드 A: 오프라인 텍스트 파서로 즉시 추출';
+        } else {
+          runLbl.textContent = `✨ 모드 B: 다음 10쪽 구간에서 AI 예상문제 ${pdfConfig.genCount}문항 생성`;
+        }
+      }
+      document.querySelectorAll('.pdf-gencount-btn').forEach(b => { const on = Number(b.getAttribute('data-gencount')) === pdfConfig.genCount; b.className = `pdf-gencount-btn px-3 py-1.5 rounded-lg border text-xs font-bold ${on ? 'bg-paper-accent text-white border-paper-accent' : 'bg-paper-bg border-paper-border'}`; });
+      updatePdfChunkStatusLabel();
+    }
+    function setPdfMainCategory(c) { pdfConfig.mainCategory = c; renderPdfTabState(); }
+    function setPdfSubEngine(e) { pdfConfig.subEngineA = e; renderPdfTabState(); }
+    function setPdfGenCount(n) { pdfConfig.genCount = n; renderPdfTabState(); }
+    function setPdfRangeToAll() { if (loadedPdfDoc) document.getElementById('pdf-end-page').value = loadedPdfDoc.numPages; }
+    function saveCustomApiKey() { const k = document.getElementById('custom-api-key-input').value.trim(); if (k) localStorage.setItem(STORAGE_GEMINI_KEY, k); else localStorage.removeItem(STORAGE_GEMINI_KEY); showToast('API 키 설정 저장됨', 'success'); }
+    function handlePdfDragOver(e) { e.preventDefault(); }
+    function handlePdfDragLeave(e) { e.preventDefault(); }
+    function handlePdfDrop(e) { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) loadPdfDocumentFile(f); }
+    function handlePdfFileSelect(e) { const f = e.target.files?.[0]; if (f) loadPdfDocumentFile(f); }
+
+    async function loadPdfDocumentFile(file) {
+      if (!window.pdfjsLib) { showToast('PDF.js 로드 실패', 'wrong'); return; }
+      const buf = await file.arrayBuffer();
+      loadedPdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
+      loadedPdfName = file.name.replace(/\.pdf$/i, '');
+      loadedPdfFingerprint = `${loadedPdfName}_${loadedPdfDoc.numPages}p`;
+      document.getElementById('pdf-file-title').textContent = `📄 ${file.name}`;
+      document.getElementById('pdf-page-count-badge').textContent = `총 ${loadedPdfDoc.numPages}쪽`;
+      document.getElementById('pdf-start-page').value = 1;
+      document.getElementById('pdf-end-page').value = loadedPdfDoc.numPages;
+      updatePdfChunkStatusLabel();
+      showToast(`${file.name} 로드 완료 (총 ${loadedPdfDoc.numPages}쪽)`, 'success');
+    }
+
+    async function extractTextFromPdfPages(pdfDoc, startP, endP) {
+      let fullText = '';
+      for (let p = startP; p <= endP; p++) {
+        const page = await pdfDoc.getPage(p);
+        const content = await page.getTextContent();
+        let lastY = null;
+        let pageLines = [];
+        let currLine = '';
+        for (const item of content.items) {
+          const str = item.str || '';
+          const y = item.transform ? Math.round(item.transform[5]) : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+            if (currLine.trim()) pageLines.push(currLine.trim());
+            currLine = str;
+          } else {
+            currLine += (currLine && str && !currLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+          }
+          if (y !== null) lastY = y;
+        }
+        if (currLine.trim()) pageLines.push(currLine.trim());
+        fullText += `\n--- [PAGE ${p}] ---\n` + pageLines.join('\n') + '\n';
+      }
+      return fullText;
+    }
+
+    function isTextLayerGarbled(text) {
+      const cleaned = String(text || '').replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, '');
+      if (cleaned.length < 40) return true;
+      const dots = (cleaned.match(/[•·∙●○□■]/g) || []).length;
+      const readable = (cleaned.match(/[가-힣A-Za-z0-9]/g) || []).length;
+      return (dots / cleaned.length) > 0.18 || (readable / cleaned.length) < 0.35;
+    }
+
+    function parseQuestionsOfflineFromText(rawText, defaultChapter = '오프라인 파싱') {
+      const text = String(rawText || '').replace(/\r/g, '');
+      const results = [];
+      // Split by numbered question starts: e.g. "1.", "01.", "문 1.", "1)"
+      const blocks = text.split(/(?=(?:^|\n)\s*(?:문\s*)?\d{1,3}\s*[.)]\s+[^\d\n])/);
+      for (const block of blocks) {
+        const trimmed = block.trim();
+        const headerMatch = trimmed.match(/^(?:문\s*)?(\d{1,3})\s*[.)]\s+([\s\S]+)/);
+        if (!headerMatch) continue;
+        const body = headerMatch[2];
+        // Support circled numbers ① ② ③ ④ or 가. 나. 다. 라.
+        let opts = null;
+        let stem = '';
+        let tail = '';
+        const c1 = body.indexOf('①');
+        const c2 = body.indexOf('②', c1 + 1);
+        const c3 = body.indexOf('③', c2 + 1);
+        const c4 = body.indexOf('④', c3 + 1);
+        if (c1 >= 0 && c2 > c1 && c3 > c2 && c4 > c3) {
+          stem = body.slice(0, c1).replace(/\s+/g, ' ').trim();
+          const opt1 = body.slice(c1 + 1, c2).replace(/\s+/g, ' ').trim();
+          const opt2 = body.slice(c2 + 1, c3).replace(/\s+/g, ' ').trim();
+          const opt3 = body.slice(c3 + 1, c4).replace(/\s+/g, ' ').trim();
+          const after4 = body.slice(c4 + 1);
+          const ansSplit = after4.split(/(?=(?:정답|답|해설)\s*[:：])/);
+          const opt4 = (ansSplit[0] || '').split('\n')[0].replace(/\s+/g, ' ').trim();
+          tail = after4.slice(opt4.length);
+          opts = [opt1, opt2, opt3, opt4];
+        } else {
+          const gaMatch = body.match(/([\s\S]+?)\n\s*가\s*[.)]\s*([\s\S]+?)\n\s*나\s*[.)]\s*([\s\S]+?)\n\s*다\s*[.)]\s*([\s\S]+?)\n\s*라\s*[.)]\s*([\s\S]+)/);
+          if (gaMatch) {
+            stem = gaMatch[1].replace(/\s+/g, ' ').trim();
+            const ansSplit = gaMatch[5].split(/(?=(?:정답|답|해설)\s*[:：])/);
+            opts = [
+              gaMatch[2].replace(/\s+/g, ' ').trim(),
+              gaMatch[3].replace(/\s+/g, ' ').trim(),
+              gaMatch[4].replace(/\s+/g, ' ').trim(),
+              (ansSplit[0] || '').split('\n')[0].replace(/\s+/g, ' ').trim()
+            ];
+            tail = gaMatch[5].slice(opts[3].length);
+          }
+        }
+        if (!stem || !opts || opts.some(o => !o)) continue;
+        let answer = 0;
+        const ansMatch = tail.match(/(?:정답|답)\s*[:：]?\s*([①②③④1-4가나다라])/);
+        if (ansMatch) {
+          const map = { '①': 0, '1': 0, '가': 0, '②': 1, '2': 1, '나': 1, '③': 2, '3': 2, '다': 2, '④': 3, '4': 3, '라': 3 };
+          if (map[ansMatch[1]] !== undefined) answer = map[ansMatch[1]];
+        }
+        const expMatch = tail.match(/해설\s*[:：]?\s*([\s\S]+)/);
+        const explanation = expMatch ? expMatch[1].replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, ' ').trim() : '';
+        results.push({ chapter: defaultChapter, q: stem, options: opts, answer, explanation });
+      }
+      return results;
+    }
+
+    async function renderPagesToBase64Jpeg(pdfDoc, startP, endP) {
+      const imgs = [];
+      for (let p = startP; p <= endP; p++) {
+        const page = await pdfDoc.getPage(p);
+        const vp = page.getViewport({ scale: 1.2 });
+        const canvas = document.createElement('canvas');
+        canvas.width = vp.width; canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        imgs.push({ page: p, mimeType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.72).split(',')[1] });
+      }
+      return imgs;
+    }
+
+    async function discoverAvailableGeminiModels(apiKey) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const list = (data.models || [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(name => name.includes('gemini') && !name.includes('embedding'));
+      // Prefer flash models first
+      return [...list.filter(n => n.includes('flash')), ...list.filter(n => !n.includes('flash'))];
+    }
+
+    let geminiRateHits = 0;
+    let cachedWorkingGeminiModel = null;
+    let cachedGeminiModelList = null;
+
+    async function resolveWorkingGeminiModels(apiKey) {
+      if (cachedGeminiModelList && cachedGeminiModelList.length) return cachedGeminiModelList;
+      const live = await discoverAvailableGeminiModels(apiKey);
+      const filtered = live.filter(n =>
+        n.includes('flash') &&
+        !n.includes('tts') &&
+        !n.includes('audio') &&
+        !n.includes('image') &&
+        !n.includes('live') &&
+        !n.includes('robotics')
+      );
+      const primaryFlash = filtered.filter(n => !n.includes('lite')).reverse();
+      const liteFlash = filtered.filter(n => n.includes('lite')).reverse();
+      const ordered = [...primaryFlash, ...liteFlash];
+      cachedGeminiModelList = ordered.length ? ordered : (live.length ? live : ['gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+      return cachedGeminiModelList;
+    }
+
+    async function renderPageListToBase64(pdfDoc, pages, scale = 1.2, quality = 0.72) {
+      const imgs = [];
+      for (const p of pages) {
+        const page = await pdfDoc.getPage(p);
+        const vp = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = vp.width; canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        imgs.push({ page: p, mimeType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', quality).split(',')[1] });
+        canvas.width = 0; canvas.height = 0;
+      }
+      return imgs;
+    }
+
+    async function callGeminiVisionOrText(parts, responseSchema, opts = {}) {
+      const apiKey = (localStorage.getItem(STORAGE_GEMINI_KEY) || '').trim();
+      if (!apiKey) throw new Error('Gemini API 키가 설정되지 않았습니다. 위 [🔑 Gemini API 키 설정]에 키를 저장하세요.');
+      const baseModels = cachedWorkingGeminiModel
+        ? [cachedWorkingGeminiModel]
+        : await resolveWorkingGeminiModels(apiKey);
+      const tryModels = [...baseModels];
+      let lastErr = null;
+
+      for (let i = 0; i < tryModels.length; i++) {
+        const model = tryModels[i];
+        const generationConfig = { responseMimeType: 'application/json', responseSchema, temperature: 0 };
+        if (model.startsWith('gemini-2.5')) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig });
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+          if (res.ok) {
+            cachedWorkingGeminiModel = model;
+            const json = await res.json();
+            const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+            try { return JSON.parse(txt); } catch (e) { lastErr = new Error(`JSON 파싱 실패 (${model})`); break; }
+          }
+          lastErr = new Error(`Gemini HTTP ${res.status} (${model})`);
+          if (res.status === 404 || res.status === 400) {
+            if (cachedWorkingGeminiModel === model) {
+              cachedWorkingGeminiModel = null;
+              const fallbackList = await resolveWorkingGeminiModels(apiKey);
+              for (const fm of fallbackList) if (!tryModels.includes(fm)) tryModels.push(fm);
+            }
+            break;
+          }
+          if (res.status === 429 || res.status >= 500) {
+            if (res.status === 429) geminiRateHits++;
+            await new Promise(r => setTimeout(r, 2000 * Math.pow(2, attempt)));
+            continue;
+          }
+          throw lastErr;
+        }
+      }
+      throw lastErr || new Error('Gemini 호출 실패');
+    }
+
+    async function callGeminiExtractWithEscalation(parts, schema) {
+      return await callGeminiVisionOrText(parts, schema);
+    }
+
+    async function getSinglePageText(pdfDoc, p) {
+      const t = await extractTextFromPdfPages(pdfDoc, p, p);
+      return t.replace(/\n?---\s*\[PAGE\s*\d+\]\s*---\n?/g, '').trim();
+    }
+
+    // Rule-based page classifier: QUESTION / ANSWER / THEORY / GARBLED
+    function classifyPageByText(text) {
+      const t = String(text || '');
+      if (isTextLayerGarbled(t)) return 'GARBLED';
+      const circled = (t.match(/[①②③④]/g) || []).length;
+      const ga = (t.match(/^\s*[가나다라][.)]\s*\S/gm) || []).length;
+      const abc = (t.match(/^\s*\(?[A-Da-d][).]\s*\S/gm) || []).length;
+      const num = (t.match(/^\s*\(?[1-4]\)\s*\S/gm) || []).length;
+      const answerPairs = (t.match(/\d{1,3}\s*[-.:)]?\s*[①②③④]/g) || []).length;
+      const hasAnsKw = /정답|answer\s*key/i.test(t);
+      if (hasAnsKw && answerPairs >= 5) return 'ANSWER';
+      if (circled >= 4 || ga >= 4 || abc >= 4 || num >= 4) return 'QUESTION';
+      if (/문제/.test(t) && circled >= 2) return 'QUESTION';
+      return 'THEORY';
+    }
+
+    // Tiny-thumbnail AI classification for scanned/garbled pages (20 pages per call, flash-lite)
+    async function classifyGarbledPagesWithAI(pages) {
+      const result = new Map();
+      const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: { page: { type: 'INTEGER' }, kind: { type: 'STRING' } }, required: ['page', 'kind'] } };
+      for (let i = 0; i < pages.length; i += 20) {
+        if (pdfBatchJob.aborted) break;
+        const group = pages.slice(i, i + 20);
+        try {
+          const imgs = await renderPageListToBase64(loadedPdfDoc, group, 0.6, 0.5);
+          const parts = [{ text: '각 이미지는 항공 학과시험 교재의 한 페이지입니다. 페이지별로 분류하세요. kind: "Q"=객관식 문제(보기 ①②③④ / 1)2)3)4) / 가나다라 / A B C D 포함) 페이지, "A"=정답표 또는 해설 페이지, "T"=이론 설명·표지·목차·빈 페이지. 문제가 조금이라도 있으면 Q.' }];
+          imgs.forEach(im => { parts.push({ text: `페이지 ${im.page}:` }); parts.push({ inlineData: { mimeType: im.mimeType, data: im.data } }); });
+          const out = await callGeminiVisionOrText(parts, schema);
+          (Array.isArray(out) ? out : []).forEach(o => result.set(Number(o.page), String(o.kind || 'Q').toUpperCase().charAt(0)));
+        } catch (e) { /* on failure, treat as question pages (safe) */ }
+        group.forEach(p => { if (!result.has(p)) result.set(p, 'Q'); });
+      }
+      return result;
+    }
+
+    function formatPageRanges(pages) {
+      if (!pages.length) return '없음';
+      const out = []; let s = pages[0], prev = pages[0];
+      for (let i = 1; i <= pages.length; i++) {
+        const p = pages[i];
+        if (p !== prev + 1) { out.push(s === prev ? `${s}` : `${s}~${prev}`); s = p; }
+        prev = p;
+      }
+      return out.join(', ');
+    }
+
+    function togglePausePdfBatch() { pdfBatchJob.paused = !pdfBatchJob.paused; document.getElementById('btn-batch-pause').textContent = pdfBatchJob.paused ? '▶ 이어하기' : '⏸ 일시정지'; }
+    function stopPdfBatchJob() { pdfBatchJob.aborted = true; pdfBatchJob.paused = false; }
+
+    async function saveBatchQuestionsImmediately(items, targetCode) {
+      const meta = getWorkbookMeta(targetCode);
+      const existing = new Set(getAllQuestions().filter(q => q.subject === targetCode).map(q => q.q.replace(/\s+/g, '')));
+      const toAdd = [];
+      items.forEach((it, idx) => {
+        const norm = String(it.q || '').replace(/\s+/g, '');
+        if (!norm || existing.has(norm)) return;
+        existing.add(norm);
+        toAdd.push({
+          id: `OCR-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${idx}`,
+          subject: targetCode,
+          bookTitle: meta.shortBook || meta.name,
+          chapter: it.chapter || 'PDF 추출',
+          q: String(it.q).trim(),
+          options: it.options.map(o => String(o || '').trim()),
+          answer: Math.max(0, Math.min(3, Number(it.answer) || 0)),
+          explanation: String(it.explanation || '').trim()
+        });
+      });
+      if (toAdd.length) { customQuestions.push(...toAdd); saveCustomQuestionsLocal(); await syncQuestionsToSupabase(toAdd); populateAllWorkbookSelects(targetCode); }
+      return toAdd.length;
+    }
+
+    async function runPdfLearningProcess() {
+      if (!loadedPdfDoc) { showToast('PDF 파일을 먼저 선택하세요.', 'wrong'); return; }
+      if (pdfBatchJob.running) { showToast('이미 작업이 진행 중입니다.', 'info'); return; }
+      const maxP = loadedPdfDoc.numPages;
+      const startP = Math.max(1, Math.min(maxP, parseInt(document.getElementById('pdf-start-page').value, 10) || 1));
+      const endP = Math.max(startP, Math.min(maxP, parseInt(document.getElementById('pdf-end-page').value, 10) || maxP));
+      const targetWb = document.getElementById('pdf-pre-workbook').value;
+      const autoSave = document.getElementById('pdf-auto-save-toggle').checked;
+      const logEl = document.getElementById('pdf-batch-log');
+      const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: { chapter: { type: 'STRING' }, q: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } }, answer: { type: 'INTEGER' }, explanation: { type: 'STRING' } }, required: ['q', 'options', 'answer', 'explanation'] } };
+
+      pdfBatchJob = { running: true, paused: false, aborted: false, totalExtracted: 0 };
+      document.getElementById('btn-batch-pause').classList.remove('hidden');
+      document.getElementById('btn-batch-stop').classList.remove('hidden');
+      document.getElementById('pdf-progress-wrap').classList.remove('hidden');
+      document.getElementById('pdf-progress-stats').textContent = '누적 0문항';
+      if (logEl) logEl.textContent = '';
+      const collected = [];
+
+      try {
+        // MODE A — 2. Offline Text Parser
+        if (pdfConfig.mainCategory === 'MODE_A' && pdfConfig.subEngineA === 'A_OFFLINE') {
+          document.getElementById('pdf-progress-msg').textContent = `오프라인 텍스트 추출 중 (${startP}~${endP}쪽)...`;
+          document.getElementById('pdf-progress-bar').style.width = '35%';
+          const text = await extractTextFromPdfPages(loadedPdfDoc, startP, endP);
+          if (isTextLayerGarbled(text)) {
+            if (logEl) logEl.textContent = '⚠️ 텍스트 레이어가 스캔본이거나 점(•) 깨짐 상태입니다. [1. 대량 연속 AI Vision OCR]로 전환하세요.';
+            showToast('텍스트 레이어가 손상/스캔본입니다. Vision OCR 엔진을 사용하세요.', 'wrong');
+            return;
+          }
+          document.getElementById('pdf-progress-msg').textContent = '정규식 파서로 문항 구조화 중...';
+          document.getElementById('pdf-progress-bar').style.width = '75%';
+          const parsed = parseQuestionsOfflineFromText(text, `${loadedPdfName} (${startP}~${endP}p)`);
+          if (autoSave) {
+            pdfBatchJob.totalExtracted = await saveBatchQuestionsImmediately(parsed, targetWb);
+          } else {
+            collected.push(...parsed);
+            pdfBatchJob.totalExtracted = parsed.length;
+          }
+          document.getElementById('pdf-progress-bar').style.width = '100%';
+          document.getElementById('pdf-progress-stats').textContent = `누적 ${pdfBatchJob.totalExtracted}문항`;
+          if (logEl) logEl.textContent = `오프라인 파싱 완료: ${parsed.length}문항 감지`;
+        }
+        // MODE B — 10-page auto-cycling AI question generator + dedup + Fisher-Yates shuffle
+        else if (pdfConfig.mainCategory === 'MODE_B') {
+          const info = getPdfChunkInfo();
+          const cStart = info ? info.startP : startP;
+          const cEnd = info ? info.endP : Math.min(endP, startP + PDF_CHUNK_SIZE - 1);
+          document.getElementById('pdf-progress-msg').textContent = `모드 B: ${cStart}~${cEnd}쪽 이론 분석 및 ${pdfConfig.genCount}문항 생성 중...`;
+          document.getElementById('pdf-progress-bar').style.width = '30%';
+          const chunkText = await extractTextFromPdfPages(loadedPdfDoc, cStart, cEnd);
+          const garbled = isTextLayerGarbled(chunkText);
+          const existingStems = getAllQuestions().filter(q => q.subject === targetWb).slice(-60).map(q => q.q);
+          const dedupNote = existingStems.length
+            ? `\n[중복 출제 금지 목록 — 아래 기존 문항과 겹치지 않는 새로운 개념으로 출제]:\n- ${existingStems.join('\n- ')}`
+            : '';
+          const prompt = `당신은 대한민국 항공종사자 학과시험 출제위원입니다.\n제공된 교재 ${cStart}~${cEnd}쪽의 이론 내용을 바탕으로 객관식 4지선다 예상문제 정확히 ${pdfConfig.genCount}문항을 JSON 배열로 출제하세요.\n규칙:\n1. 문제 지문에 정답 힌트나 답을 직접 노출하지 마세요.\n2. 보기(options)는 정확히 4개 문자열 배열이며, 정답 인덱스(answer)는 0~3 정수입니다.\n3. 각 문항에 명확한 해설(explanation)과 단원명(chapter)을 포함하세요.${dedupNote}`;
+          let parts;
+          if (garbled) {
+            if (logEl) logEl.textContent = `${cStart}~${cEnd}쪽 텍스트 손상 감지 → Vision 이미지 모드로 자동 전환`;
+            const imgs = await renderPagesToBase64Jpeg(loadedPdfDoc, cStart, Math.min(cEnd, cStart + 5));
+            parts = [{ text: prompt }, ...imgs.map(im => ({ inlineData: { mimeType: im.mimeType, data: im.data } }))];
+          } else {
+            parts = [{ text: `${prompt}\n\n[교재 원문 ${cStart}~${cEnd}쪽]\n${chunkText.slice(0, 28000)}` }];
+          }
+          document.getElementById('pdf-progress-bar').style.width = '65%';
+          const parsed = await callGeminiVisionOrText(parts, schema);
+          const valid = (Array.isArray(parsed) ? parsed : [])
+            .filter(it => it.q && Array.isArray(it.options) && it.options.length === 4)
+            .map(it => {
+              const shuffled = shuffleQuestionOptionsFairly(it.options, it.answer);
+              return { ...it, chapter: it.chapter || `${loadedPdfName} (${cStart}~${cEnd}p)`, options: shuffled.options, answer: shuffled.answer };
+            });
+          collected.push(...valid);
+          pdfBatchJob.totalExtracted = valid.length;
+          // Advance 10-page cycle history
+          if (info) {
+            const nextVisited = info.wrapped ? [info.nextChunkIdx] : [...info.visited, info.nextChunkIdx];
+            pdfChunkHistory[loadedPdfFingerprint] = nextVisited;
+            savePdfChunkHistory();
+            updatePdfChunkStatusLabel();
+          }
+          document.getElementById('pdf-progress-bar').style.width = '100%';
+          document.getElementById('pdf-progress-stats').textContent = `생성 ${valid.length}문항 (보기 셔플 완료)`;
+          if (logEl) logEl.textContent = `${cStart}~${cEnd}쪽 구간 완료 · 검수 후 저장하세요.`;
+        }
+        // MODE A — 1. Turbo hybrid: page classifier (skip theory) + offline parse + flash-lite vision + adaptive parallel
+        else {
+          // Step 1: classify every page in range
+          document.getElementById('pdf-progress-msg').textContent = `페이지 분석 중 (${startP}~${endP}쪽)...`;
+          const rangePages = [];
+          for (let p = startP; p <= endP; p++) rangePages.push(p);
+          const pageTexts = new Map();
+          const kinds = new Map();
+          for (const p of rangePages) {
+            if (pdfBatchJob.aborted) break;
+            const t = await getSinglePageText(loadedPdfDoc, p);
+            pageTexts.set(p, t);
+            kinds.set(p, classifyPageByText(t));
+          }
+          const garbledPages = rangePages.filter(p => kinds.get(p) === 'GARBLED');
+          if (garbledPages.length) {
+            document.getElementById('pdf-progress-msg').textContent = `스캔/손상 ${garbledPages.length}쪽 초경량 분류 중...`;
+            const aiKinds = await classifyGarbledPagesWithAI(garbledPages);
+            garbledPages.forEach(p => { const k = aiKinds.get(p) || 'Q'; kinds.set(p, k === 'A' ? 'ANSWER_IMG' : (k === 'T' ? 'THEORY_IMG' : 'QUESTION_IMG')); });
+          }
+          const isQ = p => ['QUESTION', 'QUESTION_IMG'].includes(kinds.get(p));
+          const isA = p => ['ANSWER', 'ANSWER_IMG'].includes(kinds.get(p));
+          const selectedSet = new Set();
+          rangePages.forEach(p => {
+            if (isQ(p)) { selectedSet.add(p); if (p > startP) selectedSet.add(p - 1); if (p < endP) selectedSet.add(p + 1); }
+            if (isA(p)) selectedSet.add(p);
+          });
+          const selectedPages = rangePages.filter(p => selectedSet.has(p));
+          const skippedPages = rangePages.filter(p => !selectedSet.has(p));
+          if (logEl) logEl.textContent = `분석 완료: 처리 ${selectedPages.length}쪽 / 건너뜀 ${skippedPages.length}쪽 (건너뜀: ${formatPageRanges(skippedPages)})`;
+          if (!selectedPages.length) { showToast('문제 페이지를 찾지 못했습니다. 범위를 확인하세요.', 'wrong'); return; }
+
+          const garbledSet = new Set(rangePages.filter(p => String(kinds.get(p)).endsWith('_IMG')));
+          const batches = [];
+          for (let i = 0; i < selectedPages.length; i += OCR_BATCH_PAGES) batches.push(selectedPages.slice(i, i + OCR_BATCH_PAGES));
+          let completedBatches = 0;
+
+          const processOneBatch = async (pages) => {
+            if (pdfBatchJob.aborted) return;
+            const label = `${pages[0]}~${pages[pages.length - 1]}p`;
+            const textPages = pages.filter(p => !garbledSet.has(p));
+            const visionPages = pages.filter(p => garbledSet.has(p));
+            let valid = [];
+            const tags = [];
+
+            if (textPages.length) {
+              const text = textPages.map(p => `\n--- [PAGE ${p}] ---\n${pageTexts.get(p) || ''}`).join('');
+              const offlineParsed = parseQuestionsOfflineFromText(text, `${loadedPdfName} (${label})`);
+              if (offlineParsed.length) { valid.push(...offlineParsed); tags.push('오프라인'); }
+              else {
+                tags.push('텍스트AI');
+                const textPrompt = `당신은 정밀 문제 추출기입니다. 아래 텍스트(${formatPageRanges(textPages)}쪽)에 실제로 인쇄된 객관식 4지선다 문제만 창작 없이 원문 그대로 JSON 배열로 추출하세요. 보기는 4개(options), 정답은 0~3(answer). 문제가 없으면 []를 반환하세요.\n\n${text.slice(0, 28000)}`;
+                const parsed = await callGeminiExtractWithEscalation([{ text: textPrompt }], schema);
+                valid.push(...(Array.isArray(parsed) ? parsed : []));
+              }
+            }
+            if (visionPages.length) {
+              tags.push('Vision');
+              const imgs = await renderPageListToBase64(loadedPdfDoc, visionPages, 1.2, 0.72);
+              const prompt = `당신은 정밀 Vision OCR 추출기입니다. 제공된 이미지(${formatPageRanges(visionPages)}쪽)에 실제로 인쇄된 객관식 4지선다 문제만 추출하세요.\n절대 규칙:\n1. 창작·의역·요약 금지: 인쇄된 문제 지문, 4개 보기(options), 정답표(answer: 0~3), 해설(explanation)을 토씨·숫자·단위 그대로 추출하세요. 보기가 1 2 3 4 / A B C D / 가 나 다 라 형태여도 순서대로 options 배열에 담으세요.\n2. 문맥 끌림·자동 보정 절대 금지: ①②③④ 각 보기는 앞뒤 보기의 단어에 끌려가지 말고 이미지 속 글자 한 자 한 자를 독립적으로 판독하세요. (예: ①·③이 '유해항력'이어도 ②가 '유도항력'이면 반드시 '유도항력'으로, '증가/감소', '이상/이하' 등 한 글자 차이를 정확히 구분)\n3. 문제가 없는 표지·목차·이론 전용 페이지는 빈 배열([])로 건너뛰세요.\n4. 정답이 해당 페이지에 없으면 가장 확실한 정답(0~3)을 표기하되, 해설란에 '(정답표 별도 확인 필요)'를 덧붙이세요.`;
+              const parts = [{ text: prompt }];
+              imgs.forEach(im => { parts.push({ text: `페이지 ${im.page}:` }); parts.push({ inlineData: { mimeType: im.mimeType, data: im.data } }); });
+              const parsed = await callGeminiExtractWithEscalation(parts, schema);
+              valid.push(...(Array.isArray(parsed) ? parsed : []));
+            }
+            valid = valid.filter(it => it && it.q && Array.isArray(it.options) && it.options.length === 4);
+
+            if (autoSave) {
+              const savedNow = await saveBatchQuestionsImmediately(valid, targetWb);
+              pdfBatchJob.totalExtracted += savedNow;
+              if (logEl) logEl.textContent = `[${tags.join('+')}] ${label} 완료 (+${savedNow}문항 저장, 누적 ${pdfBatchJob.totalExtracted}문항)`;
+            } else {
+              collected.push(...valid);
+              pdfBatchJob.totalExtracted += valid.length;
+              if (logEl) logEl.textContent = `[${tags.join('+')}] ${label} 완료 (+${valid.length}문항 대기열, 누적 ${pdfBatchJob.totalExtracted}문항)`;
+            }
+            completedBatches++;
+            document.getElementById('pdf-progress-msg').textContent = `터보 처리 중 (${completedBatches}/${batches.length} 배치 · 병렬 ${ocrConcurrency})`;
+            document.getElementById('pdf-progress-bar').style.width = `${Math.max(5, Math.round((completedBatches / batches.length) * 100))}%`;
+            document.getElementById('pdf-progress-stats').textContent = `누적 ${pdfBatchJob.totalExtracted}문항 · 건너뜀 ${skippedPages.length}쪽`;
+          };
+
+          // Adaptive parallel pool: shrink on 429, grow after clean successes
+          let ocrConcurrency = OCR_CONCURRENCY_START;
+          let nextIdx = 0, running = 0, cleanStreak = 0, lastRateHits = geminiRateHits;
+          const inflight = new Set();
+          const failedBatches = [];
+          while (nextIdx < batches.length || running > 0) {
+            while (pdfBatchJob.paused && !pdfBatchJob.aborted) await new Promise(r => setTimeout(r, 300));
+            if (pdfBatchJob.aborted) break;
+            while (running < ocrConcurrency && nextIdx < batches.length) {
+              const b = batches[nextIdx++];
+              running++;
+              const task = processOneBatch(b)
+                .catch(err => { failedBatches.push(b); if (logEl) logEl.textContent = `배치 ${b[0]}~${b[b.length - 1]}쪽 실패: ${err.message}`; })
+                .finally(() => {
+                  running--; inflight.delete(task);
+                  if (geminiRateHits > lastRateHits) { lastRateHits = geminiRateHits; ocrConcurrency = Math.max(1, ocrConcurrency - 1); cleanStreak = 0; }
+                  else if (++cleanStreak >= 3 && ocrConcurrency < OCR_CONCURRENCY_MAX) { ocrConcurrency++; cleanStreak = 0; }
+                });
+              inflight.add(task);
+            }
+            if (inflight.size) await Promise.race(inflight);
+          }
+          await Promise.allSettled([...inflight]);
+          if (pdfBatchJob.aborted) {
+            const resumeBatch = batches[Math.max(0, nextIdx - 1)];
+            if (resumeBatch) { document.getElementById('pdf-start-page').value = resumeBatch[0]; if (logEl) logEl.textContent = `사용자 중단됨 (${resumeBatch[0]}쪽부터 이어서 시작 가능)`; }
+          } else {
+            document.getElementById('pdf-progress-bar').style.width = '100%';
+            if (failedBatches.length) showToast(`실패 배치 ${failedBatches.length}개: ${failedBatches.map(b => b[0] + '~' + b[b.length - 1]).join(', ')}쪽은 범위를 지정해 다시 실행하세요.`, 'wrong');
+          }
+        }
+
+        if (collected.length) {
+          pdfExtractedItems = collected.map(x => ({ ...x, selected: true }));
+          renderPdfPreviewList();
+          document.getElementById('pdf-preview-section').classList.remove('hidden');
+          document.getElementById('pdf-preview-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        showToast(`완료: 총 ${pdfBatchJob.totalExtracted}문항 처리됨`, 'success');
+      } catch (err) {
+        if (logEl) logEl.textContent = `오류: ${err.message}`;
+        showToast(`PDF 처리 오류: ${err.message}`, 'wrong');
+      } finally {
+        pdfBatchJob.running = false;
+        document.getElementById('btn-batch-pause').classList.add('hidden');
+        document.getElementById('btn-batch-stop').classList.add('hidden');
+      }
+    }
+
+    function toggleAllPdfPreviewSelection() {
+      const allSel = pdfExtractedItems.every(x => x.selected);
+      pdfExtractedItems.forEach(x => { x.selected = !allSel; });
+      renderPdfPreviewList();
+    }
+
+    function deletePdfPreviewItem(idx) {
+      pdfExtractedItems.splice(idx, 1);
+      if (!pdfExtractedItems.length) document.getElementById('pdf-preview-section').classList.add('hidden');
+      else renderPdfPreviewList();
+    }
+
+    function updatePdfPreviewField(idx, field, val) {
+      if (!pdfExtractedItems[idx]) return;
+      if (field === 'answer') {
+        pdfExtractedItems[idx].answer = Math.max(0, Math.min(3, Number(val) || 0));
+        updatePdfAnsDistBadge();
+      } else {
+        pdfExtractedItems[idx][field] = val;
+      }
+    }
+
+    function updatePdfPreviewOption(idx, optIdx, val) {
+      if (!pdfExtractedItems[idx] || !Array.isArray(pdfExtractedItems[idx].options)) return;
+      pdfExtractedItems[idx].options[optIdx] = val;
+    }
+
+    function updatePdfAnsDistBadge() {
+      const sel = pdfExtractedItems.filter(x => x.selected);
+      const dist = [0, 0, 0, 0];
+      sel.forEach(it => { const a = Math.max(0, Math.min(3, Number(it.answer) || 0)); dist[a]++; });
+      document.getElementById('pdf-preview-count').textContent = `${sel.length} / ${pdfExtractedItems.length}`;
+      const badge = document.getElementById('pdf-ans-dist-badge');
+      if (badge) badge.textContent = `정답 분포: ① ${dist[0]} · ② ${dist[1]} · ③ ${dist[2]} · ④ ${dist[3]}`;
+      const toggleBtn = document.getElementById('btn-pdf-toggle-all');
+      if (toggleBtn) toggleBtn.textContent = pdfExtractedItems.every(x => x.selected) ? '전체 해제' : '전체 선택';
+    }
+
+    function renderPdfPreviewList() {
+      updatePdfAnsDistBadge();
+      document.getElementById('pdf-preview-list').innerHTML = pdfExtractedItems.map((it, i) => `
+        <div class="rounded-2xl border p-4 space-y-2.5 ${it.selected ? 'bg-paper-bg border-paper-accent/40' : 'bg-paper-soft/50 border-paper-border opacity-60'}">
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer">
+              <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="pdfExtractedItems[${i}].selected=this.checked; renderPdfPreviewList();" class="w-4 h-4 accent-[#E86A33]" />
+              <span class="px-2 py-0.5 rounded-md bg-paper-accentTint text-paper-accent">#${i + 1}</span>
+              <input type="text" value="${escapeHtml(it.chapter || '')}" oninput="updatePdfPreviewField(${i}, 'chapter', this.value)" placeholder="단원명" class="px-2 py-1 rounded-lg bg-paper-surface border border-paper-border text-[11px] font-bold w-36 sm:w-48" />
+            </label>
+            <div class="flex items-center gap-1.5">
+              <select onchange="updatePdfPreviewField(${i}, 'answer', this.value)" class="px-2 py-1 rounded-lg bg-paper-surface border border-paper-border text-xs font-extrabold text-paper-correct">
+                ${[0, 1, 2, 3].map(a => `<option value="${a}" ${Number(it.answer) === a ? 'selected' : ''}>정답 ${CIRCLED_NUMS[a]}</option>`).join('')}
+              </select>
+              <button type="button" onclick="deletePdfPreviewItem(${i})" class="px-2.5 py-1 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold">삭제</button>
+            </div>
+          </div>
+          <textarea rows="2" oninput="updatePdfPreviewField(${i}, 'q', this.value)" class="w-full p-2.5 rounded-xl bg-paper-surface border border-paper-border text-xs sm:text-sm font-bold text-paper-ink">${escapeHtml(it.q)}</textarea>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            ${(it.options || ['', '', '', '']).map((opt, oi) => `
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold ${Number(it.answer) === oi ? 'text-paper-correct' : 'text-paper-muted'}">${CIRCLED_NUMS[oi]}</span>
+                <input type="text" value="${escapeHtml(opt)}" oninput="updatePdfPreviewOption(${i}, ${oi}, this.value)" class="flex-1 px-2.5 py-1.5 rounded-lg bg-paper-surface border border-paper-border text-xs" />
+              </div>
+            `).join('')}
+          </div>
+          <input type="text" value="${escapeHtml(it.explanation || '')}" oninput="updatePdfPreviewField(${i}, 'explanation', this.value)" placeholder="해설 입력 (선택)" class="w-full px-2.5 py-1.5 rounded-lg bg-paper-surface border border-paper-border text-xs text-paper-muted" />
+        </div>
+      `).join('');
+    }
+    async function saveSelectedPdfQuestions() {
+      const targetCode = document.getElementById('pdf-target-workbook').value;
+      const added = await saveBatchQuestionsImmediately(pdfExtractedItems.filter(x => x.selected), targetCode);
+      pdfExtractedItems = []; document.getElementById('pdf-preview-section').classList.add('hidden');
+      showToast(`${added}문항 저장됨`, 'success'); switchTab('home');
+    }
+
+    async function handleAddCustomQuestion(e) {
+      e.preventDefault();
+      const subject = document.getElementById('cq-subject').value;
+      const chapter = document.getElementById('cq-chapter').value.trim() || '직접 출제';
+      const q = document.getElementById('cq-stem').value.trim();
+      const options = [0, 1, 2, 3].map(i => document.getElementById(`cq-opt-${i}`).value.trim());
+      const answer = Number(document.getElementById('cq-answer').value) || 0;
+      const explanation = document.getElementById('cq-explanation').value.trim();
+      const meta = getWorkbookMeta(subject);
+      const newQ = { id: `CUS-${Date.now().toString(36).toUpperCase()}`, subject, bookTitle: meta.shortBook || meta.name, chapter, q, options, answer, explanation };
+      customQuestions.unshift(newQ); saveCustomQuestionsLocal(); syncQuestionsToSupabase([newQ]);
+      ['cq-stem', 'cq-opt-0', 'cq-opt-1', 'cq-opt-2', 'cq-opt-3', 'cq-explanation'].forEach(id => { document.getElementById(id).value = ''; });
+      renderAddQuestionView(subject); showToast('문항이 저장되었습니다.', 'success');
+    }
+
+    function renderAddQuestionView(preferCode = null) {
+      populateAllWorkbookSelects(preferCode);
+      document.getElementById('custom-q-count-badge').textContent = `추가 문항 ${customQuestions.length}개`;
+      const f = document.getElementById('manage-q-filter')?.value || 'ALL';
+      const list = (f === 'ALL' ? customQuestions : customQuestions.filter(q => q.subject === f)).slice(0, 100);
+      document.getElementById('custom-questions-manage-list').innerHTML = list.length ? list.map(q => `<div class="rounded-xl bg-paper-bg border border-paper-border p-3 flex justify-between items-center gap-2"><span class="text-xs font-bold">${escapeHtml(q.q)}</span><button type="button" onclick="deleteCustomQuestion('${q.id}')" class="px-2.5 py-1 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold">삭제</button></div>`).join('') : '<div class="text-xs text-paper-muted p-4 text-center">추가된 문항이 없습니다.</div>';
+    }
+    async function deleteCustomQuestion(qId) {
+      customQuestions = customQuestions.filter(q => q.id !== qId);
+      saveCustomQuestionsLocal();
+      if (supabaseConnected && supabaseClient) {
+        try { await supabaseClient.from('bigongsam_questions').delete().eq('id', qId); } catch (e) {}
+      }
+      renderAddQuestionView();
+      updateHeaderAndBadges();
+      showToast('문항이 삭제되었습니다.', 'info');
+    }
+
+    function renderShareManageView() {
+      updateCloudBadgeUI();
+      const allWbs = getAllWorkbookList();
+      if (!selectedShareWorkbookCodes.size) allWbs.forEach(w => selectedShareWorkbookCodes.add(w.code));
+      document.getElementById('share-workbooks-checklist').innerHTML = allWbs.map(wb => `<label class="cursor-pointer rounded-xl border p-3 flex items-center gap-2 bg-paper-surface"><input type="checkbox" ${selectedShareWorkbookCodes.has(wb.code) ? 'checked' : ''} onchange="if(this.checked) selectedShareWorkbookCodes.add('${wb.code}'); else selectedShareWorkbookCodes.delete('${wb.code}');" /><span class="text-xs font-extrabold">${escapeHtml(wb.name)} (${getSubjectQuestionCount(wb.code)})</span></label>`).join('');
+      document.getElementById('custom-workbooks-manage-list').innerHTML = customWorkbooks.length ? customWorkbooks.map(wb => `<div class="rounded-xl bg-paper-bg border border-paper-border p-3.5 flex justify-between items-center"><span class="text-sm font-extrabold">${escapeHtml(wb.name)}</span><div class="flex gap-1.5"><button type="button" onclick="openEditWorkbookModal('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-surface border text-xs font-bold">수정</button><button type="button" onclick="deleteCustomWorkbook('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold">삭제</button></div></div>`).join('') : '<div class="text-xs text-paper-muted p-3">맞춤 문제집이 없습니다.</div>';
+    }
+
+    async function shareSelectedWorkbooks(useWebShare) {
+      const codes = Array.from(selectedShareWorkbookCodes);
+      const payload = { app: '비공삼', exportedAt: new Date().toISOString(), customWorkbooks: customWorkbooks.filter(w => codes.includes(w.code)), customQuestions: customQuestions.filter(q => codes.includes(q.subject)) };
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const fileName = `비공삼_백업_${getTodayDateStr()}.json`;
+      if (useWebShare && navigator.share && navigator.canShare) {
+        try { const f = new File([jsonStr], fileName, { type: 'application/json' }); if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) {}
+      }
+      const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json' }));
+      const a = document.createElement('a'); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      showToast('JSON 저장 완료', 'success');
+    }
+
+    async function handleBackupFileImport(e) {
+      const f = e.target.files?.[0]; if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        let addedWb = 0, addedQ = 0;
+        const newWbs = [];
+        if (Array.isArray(data.customWorkbooks)) {
+          const wbCodes = new Set(getAllWorkbookList().map(w => w.code));
+          data.customWorkbooks.forEach(w => {
+            if (w && w.code && !wbCodes.has(w.code)) {
+              customWorkbooks.push(w);
+              newWbs.push(w);
+              wbCodes.add(w.code);
+              addedWb++;
+            }
+          });
+          saveCustomWorkbooksLocal();
+        }
+        const newQs = [];
+        if (Array.isArray(data.customQuestions)) {
+          const qIds = new Set(getAllQuestions().map(q => q.id));
+          data.customQuestions.forEach(q => {
+            if (q && q.id && !qIds.has(q.id) && Array.isArray(q.options)) {
+              customQuestions.push(q);
+              newQs.push(q);
+              qIds.add(q.id);
+              addedQ++;
+            }
+          });
+          saveCustomQuestionsLocal();
+        }
+        if (newWbs.length) await syncDecksToSupabase(newWbs);
+        if (newQs.length) await syncQuestionsToSupabase(newQs);
+        e.target.value = '';
+        populateAllWorkbookSelects();
+        renderShareManageView();
+        showToast(`병합 완료 (문제집 +${addedWb}, 문항 +${addedQ})`, 'success');
+      } catch (err) {
+        showToast(`JSON 불러오기 오류: ${err.message}`, 'wrong');
+      }
+    }
+
+    function promptResetCurrentProfile() {
+      const u = getCurrentUser(); if (!u) return;
+      openConfirmModal('기록 초기화', '현재 프로필의 풀이 기록과 오답노트를 초기화할까요?', () => { u.solvedMap = {}; u.wrongNotes = {}; u.dailyCounts = {}; saveUsersLocal(); syncUserProgressToSupabase(u); updateHeaderAndBadges(); });
+    }
+
+    // Keyboard shortcuts for active quiz (1~4 select option, ArrowLeft/ArrowRight navigate)
+    document.addEventListener('keydown', (e) => {
+      if (!quizSession.active || quizSession.finished || currentTab !== 'quiz') return;
+      const tag = (e.target && e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (['1', '2', '3', '4'].includes(e.key)) {
+        e.preventDefault();
+        selectQuizOption(Number(e.key) - 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        prevQuizQuestion();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        nextQuizQuestion();
+      }
+    });
+
+    function initApp() {
+      loadStorage();
+      updateCloudBadgeUI();
+      renderPdfTabState();
+      if (activeNickname && usersMap[activeNickname]) completeLogin(activeNickname);
+      else renderLoginScreen();
+      initSupabaseFromSavedConfig();
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp);
+    else initApp();
+  </script>
+</body>
+</html>
