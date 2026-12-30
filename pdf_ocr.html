@@ -29,9 +29,9 @@
               border: '#E5DFD3',
               ink: '#23211E',
               muted: '#6E6A63',
-              accent: '#E86A33',
-              accentHover: '#D45A24',
-              accentTint: '#FDF0E9',
+              accent: '#B85D3B',
+              accentHover: '#9E4D2F',
+              accentTint: '#F5ECE7',
               correct: '#2E7D5B',
               correctTint: '#EBF5F0',
               wrong: '#C94A38',
@@ -70,12 +70,21 @@
       position: absolute;
       left: 0; top: 0; bottom: 0;
       width: 6px;
-      background: var(--spine-color, #E86A33);
+      background: var(--spine-color, #B85D3B);
     }
     .fade-in { animation: fadeIn 0.2s ease-out forwards; }
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(5px); }
       to { opacity: 1; transform: translateY(0); }
+    }
+    .hourglass-spin {
+      display: inline-block;
+      animation: hourglassSpin 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+    }
+    @keyframes hourglassSpin {
+      0%, 40% { transform: rotate(0deg); }
+      50%, 90% { transform: rotate(180deg); }
+      100% { transform: rotate(360deg); }
     }
   </style>
 </head>
@@ -211,7 +220,7 @@
           <button type="button" onclick="switchTab('share')" id="header-cloud-badge" title="클릭하여 Supabase DB 설정 열기"
             class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1.5 btn-tactile bg-paper-soft border-paper-border text-paper-muted">
             <span id="header-cloud-dot" class="w-2 h-2 rounded-full bg-paper-muted"></span>
-            <span id="header-cloud-text">☁️ 로컬 단독 모드</span>
+            <span id="header-cloud-text">로컬 단독 모드</span>
           </button>
         </div>
 
@@ -232,7 +241,7 @@
         <div class="flex items-center gap-1.5 shrink-0">
           <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-paper-surface border border-paper-border">
             <span id="header-user-name" class="text-xs font-bold text-paper-ink max-w-[78px] truncate">김조종</span>
-            <span id="header-streak-badge" class="text-[11px] font-bold text-paper-accent">🔥1일</span>
+            <span id="header-streak-badge" class="text-[11px] font-bold text-paper-accent">1일</span>
           </div>
           <button type="button" onclick="logoutProfile()" title="프로필 전환"
             class="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-paper-soft hover:bg-paper-border/60 text-paper-ink text-xs font-semibold border border-paper-border btn-tactile">
@@ -244,13 +253,13 @@
       <div id="global-ocr-bar" class="hidden border-t border-paper-accent/30 bg-paper-accentTint/95">
         <div class="max-w-[960px] mx-auto px-4 py-1.5 flex items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 min-w-0 flex-1">
-            <span class="w-2 h-2 rounded-full bg-paper-accent animate-pulse shrink-0"></span>
-            <span id="global-ocr-msg" class="font-extrabold text-paper-ink truncate">PDF OCR 백그라운드 진행 중...</span>
+            <svg class="w-4 h-4 text-paper-accent hourglass-spin shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h14"/><path d="M5 22h14"/><path d="M6 2v4.5a6 6 0 0 0 6 5.5 6 6 0 0 0 6-5.5V2"/><path d="M6 22v-4.5a6 6 0 0 1 6-5.5 6 6 0 0 1 6 5.5V22"/></svg>
+            <span id="global-ocr-msg" class="font-extrabold text-paper-ink truncate">OCR 진행 중</span>
             <span id="global-ocr-stats" class="px-2 py-0.5 rounded-full bg-paper-surface border border-paper-accent/30 text-paper-accent font-extrabold text-[11px] shrink-0">0문항</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="togglePausePdfBatch()" id="global-ocr-pause-btn" class="px-2.5 py-1 rounded-lg bg-paper-ink text-white text-[11px] font-bold">⏸</button>
-            <button type="button" onclick="stopPdfBatchJob()" class="px-2.5 py-1 rounded-lg bg-paper-wrong text-white text-[11px] font-bold">⏹</button>
+            <button type="button" onclick="togglePausePdfBatch()" id="global-ocr-pause-btn" class="px-2.5 py-1 rounded-lg bg-paper-ink text-white text-[11px] font-bold">일시정지</button>
+            <button type="button" onclick="stopPdfBatchJob()" class="px-2.5 py-1 rounded-lg bg-paper-wrong text-white text-[11px] font-bold">중단</button>
             <button type="button" onclick="switchTab('pdf')" class="px-2.5 py-1 rounded-lg bg-paper-surface border border-paper-border text-paper-ink text-[11px] font-bold">보기</button>
           </div>
         </div>
@@ -272,8 +281,8 @@
               <h2 class="text-xl font-extrabold text-paper-ink">오늘의 비행 학과 브리핑</h2>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="switchTab('pdf')" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-paper-soft hover:bg-paper-border/70 border border-paper-border text-paper-ink font-bold text-xs sm:text-sm btn-tactile">📄 PDF OCR 적재</button>
-              <button type="button" onclick="quickStartDailyQuiz()" class="min-h-[42px] px-4 py-2 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-bold text-xs sm:text-sm shadow-sm btn-tactile">▶ 오늘의 랜덤 시작</button>
+              <button type="button" onclick="switchTab('pdf')" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-paper-soft hover:bg-paper-border/70 border border-paper-border text-paper-ink font-bold text-xs sm:text-sm btn-tactile">PDF OCR 적재</button>
+              <button type="button" onclick="quickStartDailyQuiz()" class="min-h-[42px] px-4 py-2 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-bold text-xs sm:text-sm shadow-sm btn-tactile">오늘의 랜덤 시작</button>
             </div>
           </div>
 
@@ -307,7 +316,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h3 class="text-base sm:text-lg font-extrabold text-paper-ink flex items-center gap-2">
-                <span>📚 출제 문제집 선택</span>
+                <span>출제 문제집 선택</span>
                 <span id="total-bank-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-paper-accentTint text-paper-accent border border-paper-accent/25">총 0문항</span>
               </h3>
               <p class="text-xs text-paper-muted mt-0.5">Fisher-Yates 완전 랜덤으로 전 단원에서 출제합니다.</p>
@@ -321,7 +330,7 @@
         </div>
 
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-5">
-          <h3 class="text-base sm:text-lg font-extrabold text-paper-ink">⚙️ 랜덤 출제 옵션 설정</h3>
+          <h3 class="text-base sm:text-lg font-extrabold text-paper-ink">랜덤 출제 옵션 설정</h3>
           <div>
             <label class="block text-xs font-bold text-paper-muted mb-2">1. 출제 문항 수</label>
             <div class="grid grid-cols-5 gap-2">
@@ -353,7 +362,7 @@
               </button>
             </div>
           </div>
-          <button type="button" onclick="startConfiguredQuiz()" class="w-full min-h-[52px] rounded-2xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-base shadow-paper btn-tactile">▶ 선택한 문제집으로 랜덤 출제하기</button>
+          <button type="button" onclick="startConfiguredQuiz()" class="w-full min-h-[52px] rounded-2xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-base shadow-paper btn-tactile">선택한 문제집으로 랜덤 출제하기</button>
         </div>
       </section>
 
@@ -366,7 +375,7 @@
             <span id="quiz-progress-text" class="text-sm font-extrabold text-paper-ink">1 / 10</span>
           </div>
           <button type="button" onclick="toggleManualWrongBookmark()" id="quiz-bookmark-btn" class="min-h-[38px] px-3 py-1.5 rounded-xl border border-paper-border text-xs font-bold btn-tactile">
-            <span id="quiz-bookmark-label">☆ 오답보관</span>
+            <span id="quiz-bookmark-label">오답보관</span>
           </button>
         </div>
         <div class="w-full h-1.5 bg-paper-soft rounded-full overflow-hidden">
@@ -382,7 +391,7 @@
           <div id="quiz-options-list" class="space-y-2.5"></div>
           <div id="quiz-reveal-bar" class="mt-5 pt-4 border-t border-paper-border/70 flex items-center justify-between gap-2">
             <span class="text-[11px] text-paper-muted hidden sm:inline">단축키: 숫자 1~4 선택 · ←/→ 이동</span>
-            <button type="button" onclick="revealAnswerDirectly()" class="ml-auto min-h-[40px] px-3.5 py-1.5 rounded-xl bg-paper-soft hover:bg-paper-border/60 border border-paper-border text-xs font-bold text-paper-ink btn-tactile">👀 정답·해설 바로 보기</button>
+            <button type="button" onclick="revealAnswerDirectly()" class="ml-auto min-h-[40px] px-3.5 py-1.5 rounded-xl bg-paper-soft hover:bg-paper-border/60 border border-paper-border text-xs font-bold text-paper-ink btn-tactile">정답·해설 바로 보기</button>
           </div>
           <div id="quiz-explanation-box" class="hidden mt-5 pt-5 border-t border-paper-border space-y-4 fade-in">
             <div id="quiz-feedback-banner" class="rounded-xl p-3.5 border flex items-center justify-between gap-2">
@@ -393,12 +402,12 @@
               <span id="quiz-correct-num-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-paper-surface border border-paper-border">정답 ①</span>
             </div>
             <div class="rounded-xl bg-paper-bg border border-paper-border p-4">
-              <span class="block text-xs font-extrabold text-paper-ink mb-1.5">📖 문제집 해설</span>
+              <span class="block text-xs font-extrabold text-paper-ink mb-1.5">문제집 해설</span>
               <p id="quiz-exp-body" class="text-sm text-paper-ink leading-relaxed"></p>
             </div>
             <div class="rounded-xl bg-paper-soft/70 border border-paper-border p-4">
               <div class="flex items-center justify-between mb-2">
-                <label for="quiz-memo-input" class="text-xs font-extrabold text-paper-ink">✍️ 내 개인 해설 메모</label>
+                <label for="quiz-memo-input" class="text-xs font-extrabold text-paper-ink">내 개인 해설 메모</label>
                 <button type="button" onclick="saveCurrentQuestionMemo()" class="px-2.5 py-1 rounded-lg bg-paper-accent text-white text-xs font-bold hover:bg-paper-accentHover btn-tactile">메모 저장</button>
               </div>
               <textarea id="quiz-memo-input" rows="2" placeholder="나만의 암기법이나 조항 근거를 적어두세요." class="w-full bg-paper-surface border border-paper-border rounded-xl p-2.5 text-xs sm:text-sm text-paper-ink focus:outline-none focus:border-paper-accent"></textarea>
@@ -420,12 +429,12 @@
             <div class="bg-paper-wrongTint border border-paper-wrong/20 rounded-2xl p-4 text-center"><p class="text-xs font-bold text-paper-wrong">틀린·미응답</p><p id="result-missed-count" class="text-2xl font-extrabold text-paper-wrong mt-1">0</p></div>
           </div>
           <div class="flex flex-col sm:flex-row gap-2.5">
-            <button type="button" id="btn-retry-missed" onclick="retryMissedFromRound()" class="flex-1 min-h-[48px] rounded-xl bg-paper-accent text-white font-extrabold text-sm btn-tactile">🔄 틀린 문제만 다시 풀기</button>
+            <button type="button" id="btn-retry-missed" onclick="retryMissedFromRound()" class="flex-1 min-h-[48px] rounded-xl bg-paper-accent text-white font-extrabold text-sm btn-tactile">틀린 문제만 다시 풀기</button>
             <button type="button" onclick="switchTab('wrong')" class="flex-1 min-h-[48px] rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-bold text-sm btn-tactile">오답노트 이동</button>
             <button type="button" onclick="switchTab('home')" class="min-h-[48px] px-5 rounded-xl border border-paper-border bg-paper-surface text-paper-ink font-bold text-sm btn-tactile">홈으로</button>
           </div>
           <div id="result-missed-section" class="space-y-3 pt-2 border-t border-paper-border">
-            <h3 class="text-sm font-extrabold text-paper-ink">📌 이번 라운드 오답 점검</h3>
+            <h3 class="text-sm font-extrabold text-paper-ink">이번 라운드 오답 점검</h3>
             <div id="result-missed-list" class="space-y-3"></div>
           </div>
         </div>
@@ -437,11 +446,11 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 class="text-xl font-extrabold text-paper-ink flex items-center gap-2">
-                <span>📝 나만의 오답노트</span>
+                <span>나만의 오답노트</span>
                 <span id="wrong-total-pill" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-paper-wrongTint text-paper-wrong">0문항</span>
               </h2>
             </div>
-            <button type="button" onclick="startWrongNoteQuiz()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-accent text-white font-extrabold text-sm shadow-sm btn-tactile shrink-0">▶ 오답노트 랜덤 복습</button>
+            <button type="button" onclick="startWrongNoteQuiz()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-accent text-white font-extrabold text-sm shadow-sm btn-tactile shrink-0">오답노트 랜덤 복습</button>
           </div>
           <div id="wrong-subject-chips" class="flex flex-wrap gap-1.5 mb-3"></div>
           <div class="flex flex-col sm:flex-row gap-2">
@@ -460,7 +469,7 @@
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-5">
           <div>
             <span class="inline-block text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-paper-accentTint text-paper-accent mb-1.5">BATCH VISION OCR &amp; AI TRAINER</span>
-            <h2 class="text-xl font-extrabold text-paper-ink">📄 PDF 학습 &amp; 대량 연속 OCR 적재기</h2>
+            <h2 class="text-xl font-extrabold text-paper-ink">PDF 학습 &amp; 대량 연속 OCR 적재기</h2>
             <p class="text-xs sm:text-sm text-paper-muted mt-1">스캔본·깨진 PDF도 5쪽 단위 배치로 렌더링 후 원문 추출(모드 A)하거나, 구간 순환 AI 예상문제 생성(모드 B)을 수행합니다.</p>
           </div>
 
@@ -469,7 +478,7 @@
             <p class="text-sm font-extrabold text-paper-ink mb-1" id="pdf-file-title">PDF 파일(여러 개 동시 선택 가능)을 끌어놓거나 선택하세요</p>
             <p class="text-xs text-paper-muted mb-3.5" id="pdf-file-subtitle">5권을 한꺼번에 올리면 과목별 자동 매칭 후 6배치 고속 병렬로 연속 처리합니다.</p>
             <label class="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white text-xs sm:text-sm font-extrabold cursor-pointer shadow-sm btn-tactile">
-              <span>📁 PDF 파일 선택 (다중 선택 가능)</span>
+              <span>PDF 파일 선택 (다중 선택 가능)</span>
               <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" multiple onchange="handlePdfFileSelect(event)" class="hidden" />
             </label>
           </div>
@@ -477,7 +486,7 @@
           <!-- Multi-PDF Queue List -->
           <div id="pdf-queue-wrap" class="hidden rounded-2xl bg-paper-bg border border-paper-border p-4 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-extrabold text-paper-ink">📚 업로드 대기열 (<span id="pdf-queue-count">0</span>개 파일)</span>
+              <span class="text-xs font-extrabold text-paper-ink">업로드 대기열 (<span id="pdf-queue-count">0</span>개 파일)</span>
               <button type="button" onclick="clearPdfFileQueue()" class="px-2.5 py-1 rounded-lg bg-paper-surface hover:bg-paper-soft border border-paper-border text-[11px] font-bold text-paper-muted">목록 비우기</button>
             </div>
             <div id="pdf-queue-list" class="space-y-2"></div>
@@ -486,11 +495,11 @@
           <div class="space-y-4 bg-paper-bg border border-paper-border rounded-2xl p-4 sm:p-5">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button type="button" onclick="setPdfMainCategory('MODE_A')" id="btn-cat-mode-a" class="p-4 rounded-xl border text-left btn-tactile">
-                <div class="text-xs sm:text-sm font-extrabold">📕 모드 A : 원본 문제집 그대로 등록</div>
+                <div class="text-xs sm:text-sm font-extrabold">모드 A : 원본 문제집 그대로 등록</div>
                 <p class="text-[11px] text-paper-muted mt-1">창작 금지 · 5쪽 배치 Vision OCR 또는 오프라인 파서</p>
               </button>
               <button type="button" onclick="setPdfMainCategory('MODE_B')" id="btn-cat-mode-b" class="p-4 rounded-xl border text-left btn-tactile">
-                <div class="text-xs sm:text-sm font-extrabold">✨ 모드 B : 이론 AI 예상문제 생성</div>
+                <div class="text-xs sm:text-sm font-extrabold">모드 B : 이론 AI 예상문제 생성</div>
                 <p class="text-[11px] text-paper-muted mt-1">10p 순환 · 중복 방지 · 보기 Fisher-Yates 셔플</p>
               </button>
             </div>
@@ -498,20 +507,20 @@
             <div id="pdf-mode-a-box" class="space-y-3 bg-paper-surface border border-paper-border rounded-xl p-4">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button type="button" onclick="setPdfSubEngine('A_VISION_BATCH')" id="btn-sub-a-vision" class="p-3 rounded-xl border text-left btn-tactile">
-                  <div class="text-xs font-extrabold">🔍 1. 대량 연속 AI Vision OCR</div>
+                  <div class="text-xs font-extrabold">1. 대량 연속 AI Vision OCR</div>
                   <div class="text-[11px] text-paper-muted mt-0.5">스캔·점깨짐(•) PDF 권장</div>
                 </button>
                 <button type="button" onclick="setPdfSubEngine('A_OFFLINE')" id="btn-sub-a-offline" class="p-3 rounded-xl border text-left btn-tactile">
-                  <div class="text-xs font-extrabold">⚡ 2. 오프라인 텍스트 파서</div>
+                  <div class="text-xs font-extrabold">2. 오프라인 텍스트 파서</div>
                   <div class="text-[11px] text-paper-muted mt-0.5">텍스트 레이어 정상 PDF용</div>
                 </button>
               </div>
               <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-paper-accentTint/55 border border-paper-accent/30 cursor-pointer">
                 <div>
-                  <div class="text-xs font-extrabold text-paper-ink">⚡ 배치마다 자동 DB/문제은행 즉시 저장</div>
+                  <div class="text-xs font-extrabold text-paper-ink">배치마다 자동 DB/문제은행 즉시 저장</div>
                   <div class="text-[11px] text-paper-muted">중단해도 이전 배치까지 추출된 문항은 유지됩니다.</div>
                 </div>
-                <input type="checkbox" id="pdf-auto-save-toggle" checked class="w-5 h-5 accent-[#E86A33] shrink-0" />
+                <input type="checkbox" id="pdf-auto-save-toggle" checked class="w-5 h-5 accent-[#B85D3B] shrink-0" />
               </label>
             </div>
 
@@ -547,12 +556,12 @@
 
             <details class="bg-paper-surface border border-paper-border rounded-xl px-3.5 py-2.5">
               <summary class="text-xs font-bold text-paper-muted cursor-pointer flex items-center justify-between">
-                <span>🔑 내 Gemini API 키 설정 (PDF OCR·AI 생성 시 1회 입력)</span>
+                <span>내 Gemini API 키 설정 (PDF OCR·AI 생성 시 1회 입력)</span>
               </summary>
               <div class="mt-2.5 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-paper-muted">
                   <span>기본 문제풀기·오답노트는 키가 필요 없습니다. 개인 PDF 추출 시 무료 키를 1회 저장하세요.</span>
-                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-paper-accentTint text-paper-accent border border-paper-accent/30 font-extrabold hover:bg-paper-accent hover:text-white transition-colors">🔗 3초 무료 키 발급받기 →</a>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-paper-accentTint text-paper-accent border border-paper-accent/30 font-extrabold hover:bg-paper-accent hover:text-white transition-colors">3초 무료 키 발급받기 →</a>
                 </div>
                 <div class="flex gap-2">
                   <input type="password" id="custom-api-key-input" placeholder="AIzaSy... 붙여넣기" class="flex-1 min-h-[38px] px-3 bg-paper-bg border border-paper-border rounded-lg text-xs" />
@@ -563,15 +572,18 @@
 
             <div class="flex flex-wrap gap-2">
               <button type="button" id="btn-run-pdf-learn" onclick="runPdfLearningProcess()" class="flex-1 min-h-[50px] rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-sm shadow-sm btn-tactile">
-                <span id="btn-run-pdf-label">🚀 모드 A: 대량 연속 AI Vision OCR 시작</span>
+                <span id="btn-run-pdf-label">모드 A: 대량 연속 AI Vision OCR 시작</span>
               </button>
-              <button type="button" id="btn-batch-pause" onclick="togglePausePdfBatch()" class="hidden min-h-[50px] px-4 rounded-xl bg-paper-ink text-white font-extrabold text-xs btn-tactile">⏸ 일시정지</button>
-              <button type="button" id="btn-batch-stop" onclick="stopPdfBatchJob()" class="hidden min-h-[50px] px-4 rounded-xl bg-paper-wrong text-white font-extrabold text-xs btn-tactile">⏹ 중단</button>
+              <button type="button" id="btn-batch-pause" onclick="togglePausePdfBatch()" class="hidden min-h-[50px] px-4 rounded-xl bg-paper-ink text-white font-extrabold text-xs btn-tactile">일시정지</button>
+              <button type="button" id="btn-batch-stop" onclick="stopPdfBatchJob()" class="hidden min-h-[50px] px-4 rounded-xl bg-paper-wrong text-white font-extrabold text-xs btn-tactile">중단</button>
             </div>
 
             <div id="pdf-progress-wrap" class="hidden rounded-xl bg-paper-surface border border-paper-accent/40 p-4 space-y-2">
               <div class="flex items-center justify-between text-xs font-extrabold">
-                <span id="pdf-progress-msg" class="text-paper-accent">준비 중...</span>
+                <span class="inline-flex items-center gap-1.5 text-paper-accent">
+                  <svg id="pdf-progress-hourglass" class="w-4 h-4 hourglass-spin shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h14"/><path d="M5 22h14"/><path d="M6 2v4.5a6 6 0 0 0 6 5.5 6 6 0 0 0 6-5.5V2"/><path d="M6 22v-4.5a6 6 0 0 1 6-5.5 6 6 0 0 1 6 5.5V22"/></svg>
+                  <span id="pdf-progress-msg">OCR 진행 중</span>
+                </span>
                 <span id="pdf-progress-stats" class="text-paper-ink bg-paper-accentTint px-2.5 py-0.5 rounded-full">누적 0문항</span>
               </div>
               <div class="w-full h-3 bg-paper-soft rounded-full overflow-hidden">
@@ -585,7 +597,7 @@
         <div id="pdf-preview-section" class="hidden bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-paper-border">
             <div>
-              <h3 class="text-lg font-extrabold text-paper-ink">✅ 추출·생성 문항 검수 (<span id="pdf-preview-count">0</span>)</h3>
+              <h3 class="text-lg font-extrabold text-paper-ink">추출·생성 문항 검수 (<span id="pdf-preview-count">0</span>)</h3>
               <span id="pdf-ans-dist-badge" class="text-[11px] font-bold text-paper-muted"></span>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -603,7 +615,7 @@
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-xl font-extrabold text-paper-ink">✍️ 직접 문항 넣기 &amp; 내 문제집 만들기</h2>
+              <h2 class="text-xl font-extrabold text-paper-ink">직접 문항 넣기 &amp; 내 문제집 만들기</h2>
               <p class="text-xs text-paper-muted mt-0.5">새 문제집을 만든 뒤 문항을 추가하세요.</p>
             </div>
             <span id="custom-q-count-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-paper-soft border border-paper-border">추가 문항 0개</span>
@@ -615,7 +627,7 @@
                 <div class="flex gap-2">
                   <select id="cq-subject" required class="flex-1 min-h-[44px] px-3 bg-paper-bg border border-paper-border rounded-xl text-sm font-bold"></select>
                   <button type="button" onclick="openCreateWorkbookModal('add')" class="min-h-[44px] px-3.5 rounded-xl bg-paper-accentTint border border-paper-accent/40 text-xs font-extrabold text-paper-accent shrink-0 btn-tactile">+ 새 문제집</button>
-                  <button type="button" onclick="deleteSelectedWorkbookFromAdd()" title="선택한 문제집 삭제 또는 추가 문항 비우기" class="min-h-[44px] px-3 rounded-xl bg-paper-wrongTint border border-paper-wrong/30 text-xs font-extrabold text-paper-wrong shrink-0 btn-tactile">🗑️ 삭제</button>
+                  <button type="button" onclick="deleteSelectedWorkbookFromAdd()" title="선택한 문제집 삭제 또는 추가 문항 비우기" class="min-h-[44px] px-3 rounded-xl bg-paper-wrongTint border border-paper-wrong/30 text-xs font-extrabold text-paper-wrong shrink-0 btn-tactile">삭제</button>
                 </div>
               </div>
               <div class="sm:col-span-5">
@@ -650,7 +662,7 @@
         </div>
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-base font-extrabold text-paper-ink">📋 추가·OCR 문항 목록</h3>
+            <h3 class="text-base font-extrabold text-paper-ink">추가·OCR 문항 목록</h3>
             <select id="manage-q-filter" onchange="renderAddQuestionView()" class="min-h-[36px] px-2.5 bg-paper-bg border border-paper-border rounded-lg text-xs font-bold"></select>
           </div>
           <div id="custom-questions-manage-list" class="space-y-2"></div>
@@ -662,7 +674,7 @@
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 class="text-xl font-extrabold text-paper-ink">☁️ 클라우드 DB 자동 동기화</h2>
+              <h2 class="text-xl font-extrabold text-paper-ink">클라우드 DB 자동 동기화</h2>
               <p class="text-xs text-paper-muted mt-1">별도 키 입력 없이 공용 비공삼 DB에 자동 연결됩니다. 닉네임 프로필을 만들면 문제은행과 오답노트가 기기 간 자동 동기화됩니다.</p>
             </div>
             <span id="sb-card-status-pill" class="px-3 py-1 rounded-full text-xs font-extrabold bg-paper-soft text-paper-muted border border-paper-border">연결 중...</span>
@@ -671,17 +683,17 @@
           <div id="sb-diagnostic-box" class="hidden rounded-xl border p-3.5 text-xs font-bold leading-relaxed bg-paper-wrongTint border-paper-wrong/30 text-paper-wrong"></div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button type="button" onclick="pullAllFromSupabase(true)" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-xs sm:text-sm btn-tactile">⬇️ 최신 문제은행·기록 불러오기</button>
-            <button type="button" onclick="pushAllLocalToSupabase()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-correctTint hover:bg-paper-correct hover:text-white border border-paper-correct/30 text-paper-correct font-extrabold text-xs sm:text-sm transition-colors btn-tactile">⬆️ 내 로컬 데이터 클라우드 업로드</button>
+            <button type="button" onclick="pullAllFromSupabase(true)" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-accent hover:bg-paper-accentHover text-white font-extrabold text-xs sm:text-sm btn-tactile">최신 문제은행·기록 불러오기</button>
+            <button type="button" onclick="pushAllLocalToSupabase()" class="min-h-[46px] px-4 py-2.5 rounded-xl bg-paper-correctTint hover:bg-paper-correct hover:text-white border border-paper-correct/30 text-paper-correct font-extrabold text-xs sm:text-sm transition-colors btn-tactile">내 로컬 데이터 클라우드 업로드</button>
           </div>
 
           <details class="rounded-xl bg-paper-bg border border-paper-border p-3.5 space-y-3">
-            <summary class="cursor-pointer text-xs font-bold text-paper-muted">⚙️ 관리자용 Supabase DB 고급 설정 (직접 변경 시에만 열기)</summary>
+            <summary class="cursor-pointer text-xs font-bold text-paper-muted">관리자용 Supabase DB 고급 설정 (직접 변경 시에만 열기)</summary>
             <div class="pt-3 space-y-3">
               <div class="rounded-xl bg-paper-surface border border-paper-border p-3.5 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-xs font-extrabold text-paper-ink">테이블 생성 및 RLS/GRANT SQL</span>
-                  <button type="button" onclick="copySupabaseSql()" class="min-h-[34px] px-3 py-1 rounded-lg bg-paper-ink text-white text-xs font-extrabold btn-tactile">📋 SQL 복사</button>
+                  <button type="button" onclick="copySupabaseSql()" class="min-h-[34px] px-3 py-1 rounded-lg bg-paper-ink text-white text-xs font-extrabold btn-tactile">SQL 복사</button>
                 </div>
                 <details class="text-xs">
                   <summary class="cursor-pointer font-bold text-paper-accent">SQL 스크립트 보기</summary>
@@ -728,8 +740,8 @@ notify pgrst, 'reload schema';</pre>
                 </div>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="connectAndTestSupabase()" class="flex-1 min-h-[42px] px-4 rounded-xl bg-paper-ink text-white font-extrabold text-xs btn-tactile">🔌 연결 테스트 &amp; 저장</button>
-                <button type="button" onclick="purgeSecretKeysAndResetSupabase(true)" class="min-h-[42px] px-3 rounded-xl border border-paper-wrong/40 bg-paper-wrongTint text-paper-wrong font-bold text-xs btn-tactile">🧹 기본값 복원</button>
+                <button type="button" onclick="connectAndTestSupabase()" class="flex-1 min-h-[42px] px-4 rounded-xl bg-paper-ink text-white font-extrabold text-xs btn-tactile">연결 테스트 &amp; 저장</button>
+                <button type="button" onclick="purgeSecretKeysAndResetSupabase(true)" class="min-h-[42px] px-3 rounded-xl border border-paper-wrong/40 bg-paper-wrongTint text-paper-wrong font-bold text-xs btn-tactile">기본값 복원</button>
                 <button type="button" onclick="disconnectSupabase()" class="min-h-[42px] px-3 rounded-xl border border-paper-border bg-paper-surface text-paper-muted font-bold text-xs btn-tactile">연결 해제</button>
               </div>
             </div>
@@ -737,13 +749,13 @@ notify pgrst, 'reload schema';</pre>
         </div>
 
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
-          <h3 class="text-lg font-extrabold text-paper-ink">🎁 특정 문제집 JSON 공유 / 백업</h3>
+          <h3 class="text-lg font-extrabold text-paper-ink">특정 문제집 JSON 공유 / 백업</h3>
           <div id="share-workbooks-checklist" class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-paper-bg border border-paper-border rounded-xl p-3.5"></div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <button type="button" onclick="shareSelectedWorkbooks(true)" class="min-h-[44px] px-3 rounded-xl bg-paper-accent text-white font-extrabold text-xs btn-tactile">📲 선택 문제집 공유</button>
-            <button type="button" onclick="shareSelectedWorkbooks(false)" class="min-h-[44px] px-3 rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-bold text-xs btn-tactile">💾 JSON 저장</button>
+            <button type="button" onclick="shareSelectedWorkbooks(true)" class="min-h-[44px] px-3 rounded-xl bg-paper-accent text-white font-extrabold text-xs btn-tactile">선택 문제집 공유</button>
+            <button type="button" onclick="shareSelectedWorkbooks(false)" class="min-h-[44px] px-3 rounded-xl border border-paper-border bg-paper-soft text-paper-ink font-bold text-xs btn-tactile">JSON 저장</button>
             <label class="min-h-[44px] px-3 rounded-xl border border-paper-accent/40 bg-paper-accentTint text-paper-accent font-extrabold text-xs cursor-pointer flex items-center justify-center btn-tactile">
-              <span>📂 JSON 병합 불러오기</span>
+              <span>JSON 병합 불러오기</span>
               <input type="file" id="backup-file-input" accept=".json,application/json" onchange="handleBackupFileImport(event)" class="hidden" />
             </label>
           </div>
@@ -751,7 +763,7 @@ notify pgrst, 'reload schema';</pre>
 
         <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-lg font-extrabold text-paper-ink">🗂️ 내 맞춤 문제집 관리</h3>
+            <h3 class="text-lg font-extrabold text-paper-ink">전체 문제집 관리</h3>
             <button type="button" onclick="openCreateWorkbookModal('share')" class="min-h-[36px] px-3 py-1.5 rounded-xl bg-paper-accentTint text-paper-accent border border-paper-accent/30 text-xs font-extrabold btn-tactile">+ 새 문제집 생성</button>
           </div>
           <div id="custom-workbooks-manage-list" class="space-y-2.5"></div>
@@ -769,14 +781,14 @@ notify pgrst, 'reload schema';</pre>
 
     <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-paper-surface/95 backdrop-blur-md border-t border-paper-border px-1.5 py-1.5">
       <div class="grid grid-cols-5 gap-1 max-w-lg mx-auto">
-        <button type="button" onclick="switchTab('home')" data-nav="home" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>📚</span><span>홈·문제</span></button>
+        <button type="button" onclick="switchTab('home')" data-nav="home" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-bold"><span>홈</span></button>
         <button type="button" onclick="switchTab('wrong')" data-nav="wrong" class="nav-tab relative min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold">
-          <span>📝</span><span>오답노트</span>
+          <span>오답노트</span>
           <span id="mobile-wrong-badge" class="absolute top-1 right-2 px-1 min-w-[15px] text-center rounded-full text-[9px] bg-paper-wrong text-white font-extrabold">0</span>
         </button>
-        <button type="button" onclick="switchTab('pdf')" data-nav="pdf" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>📄</span><span>PDF·OCR</span></button>
-        <button type="button" onclick="switchTab('add')" data-nav="add" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>✍️</span><span>문항넣기</span></button>
-        <button type="button" onclick="switchTab('share')" data-nav="share" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"><span>☁️</span><span>DB·공유</span></button>
+        <button type="button" onclick="switchTab('pdf')" data-nav="pdf" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-bold"><span>PDF</span></button>
+        <button type="button" onclick="switchTab('add')" data-nav="add" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-bold"><span>문항</span></button>
+        <button type="button" onclick="switchTab('share')" data-nav="share" class="nav-tab min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-bold"><span>관리</span></button>
       </div>
     </nav>
   </div>
@@ -797,7 +809,7 @@ notify pgrst, 'reload schema';</pre>
     }
 
     const BUILTIN_WORKBOOKS = {
-      LAW:    { code: 'LAW',    name: '항공법규',            bookTitle: '항공법규문제집 (비행연구원)',          shortBook: '항공법규문제집',       spineColor: '#E86A33', badgeBg: '#FDF0E9', badgeText: '#C8521E', isBuiltin: true },
+      LAW:    { code: 'LAW',    name: '항공법규',            bookTitle: '항공법규문제집 (비행연구원)',          shortBook: '항공법규문제집',       spineColor: '#B85D3B', badgeBg: '#F5ECE7', badgeText: '#8F4328', isBuiltin: true },
       NAV:    { code: 'NAV',    name: '공중항법',            bookTitle: '공중항법 필기 VOL.5 (항공출판사)',     shortBook: '공중항법 VOL.5',       spineColor: '#2E6F95', badgeBg: '#E9F3F8', badgeText: '#235775', isBuiltin: true },
       WX:     { code: 'WX',     name: '항공기상',            bookTitle: '항공기상 필기 VOL.3 (항공출판사)',     shortBook: '항공기상 VOL.3',       spineColor: '#2E7D5B', badgeBg: '#EBF5F0', badgeText: '#226146', isBuiltin: true },
       THEORY: { code: 'THEORY', name: '비행이론',            bookTitle: '비행이론 필기 VOL.2 (항공출판사)',     shortBook: '비행이론 VOL.2',       spineColor: '#8C5A2B', badgeBg: '#F6EFE6', badgeText: '#73471E', isBuiltin: true },
@@ -805,7 +817,7 @@ notify pgrst, 'reload schema';</pre>
     };
 
     const WORKBOOK_COLOR_THEMES = [
-      { id: 'orange',  label: '오렌지',      spineColor: '#E86A33', badgeBg: '#FDF0E9', badgeText: '#C8521E' },
+      { id: 'orange',  label: '오렌지',      spineColor: '#B85D3B', badgeBg: '#F5ECE7', badgeText: '#8F4328' },
       { id: 'teal',    label: '에메랄드',    spineColor: '#247B7B', badgeBg: '#E7F5F5', badgeText: '#1A5E5E' },
       { id: 'navy',    label: '네이비',      spineColor: '#345995', badgeBg: '#EAF0F9', badgeText: '#264373' },
       { id: 'plum',    label: '플럼 퍼플',   spineColor: '#824670', badgeBg: '#F6ECF3', badgeText: '#663356' },
@@ -831,9 +843,11 @@ notify pgrst, 'reload schema';</pre>
     const STORAGE_GEMINI_KEY     = 'bigongsam_gemini_key_v4';
     const STORAGE_PDF_CHUNKS_KEY = 'bigongsam_pdf_chunks_v4';
     const STORAGE_SB_CONFIG_KEY  = 'bigongsam_supabase_cfg_v4';
+    const STORAGE_HIDDEN_BUILTIN_KEY = 'bigongsam_hidden_builtin_v4';
 
     let usersMap = {};
     let customWorkbooks = [];
+    let hiddenBuiltinCodes = [];
     let customQuestions = [];
     let pdfChunkHistory = {};
     let activeNickname = null;
@@ -904,20 +918,26 @@ notify pgrst, 'reload schema';</pre>
     }
 
     function getAllWorkbooksMap() {
-      const map = { ...BUILTIN_WORKBOOKS };
+      const map = {};
+      Object.values(BUILTIN_WORKBOOKS).forEach(w => { if (!hiddenBuiltinCodes.includes(w.code)) map[w.code] = w; });
       customWorkbooks.forEach(w => { map[w.code] = w; });
       return map;
     }
 
-    function getAllWorkbookList() { return [...Object.values(BUILTIN_WORKBOOKS), ...customWorkbooks]; }
+    function getAllWorkbookList() {
+      return [...Object.values(BUILTIN_WORKBOOKS).filter(w => !hiddenBuiltinCodes.includes(w.code)), ...customWorkbooks];
+    }
     function getWorkbookMeta(code) {
-      return getAllWorkbooksMap()[code] || { code, name: code, bookTitle: '사용자 문제집', shortBook: '사용자 문제집', spineColor: '#E86A33', badgeBg: '#FDF0E9', badgeText: '#C8521E', isBuiltin: false };
+      return getAllWorkbooksMap()[code] || BUILTIN_WORKBOOKS[code] || { code, name: code, bookTitle: '사용자 문제집', shortBook: '사용자 문제집', spineColor: '#B85D3B', badgeBg: '#F5ECE7', badgeText: '#8F4328', isBuiltin: false };
     }
 
     function getAllQuestions() {
       const seen = new Set();
       const merged = [];
-      for (const q of BUILTIN_QUESTIONS) { seen.add(q.id); merged.push(q); }
+      for (const q of BUILTIN_QUESTIONS) {
+        if (hiddenBuiltinCodes.includes(q.subject)) continue;
+        seen.add(q.id); merged.push(q);
+      }
       for (const q of customQuestions) { if (q && q.id && !seen.has(q.id)) { seen.add(q.id); merged.push(q); } }
       return merged;
     }
@@ -981,6 +1001,7 @@ notify pgrst, 'reload schema';</pre>
         saveUsersLocal();
       }
       try { customWorkbooks = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_WB_KEY) || '[]'); } catch (e) { customWorkbooks = []; }
+      try { hiddenBuiltinCodes = JSON.parse(localStorage.getItem(STORAGE_HIDDEN_BUILTIN_KEY) || '[]'); } catch (e) { hiddenBuiltinCodes = []; }
       try { customQuestions = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_Q_KEY) || '[]'); } catch (e) { customQuestions = []; }
       try { pdfChunkHistory = JSON.parse(localStorage.getItem(STORAGE_PDF_CHUNKS_KEY) || '{}'); } catch (e) { pdfChunkHistory = {}; }
       try {
@@ -1015,6 +1036,7 @@ notify pgrst, 'reload schema';</pre>
 
     function saveUsersLocal() { try { localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(usersMap)); } catch (e) {} }
     function saveCustomWorkbooksLocal() { try { localStorage.setItem(STORAGE_CUSTOM_WB_KEY, JSON.stringify(customWorkbooks)); } catch (e) {} }
+    function saveHiddenBuiltinsLocal() { try { localStorage.setItem(STORAGE_HIDDEN_BUILTIN_KEY, JSON.stringify(hiddenBuiltinCodes)); } catch (e) {} }
     function saveCustomQuestionsLocal() { try { localStorage.setItem(STORAGE_CUSTOM_Q_KEY, JSON.stringify(customQuestions)); } catch (e) {} }
     function savePdfChunkHistory() { try { localStorage.setItem(STORAGE_PDF_CHUNKS_KEY, JSON.stringify(pdfChunkHistory)); } catch (e) {} }
     function getCurrentUser() { return activeNickname ? usersMap[activeNickname] : null; }
@@ -1028,13 +1050,13 @@ notify pgrst, 'reload schema';</pre>
       if (supabaseConnected) {
         if (badge) badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1.5 btn-tactile bg-paper-correctTint border-paper-correct/40 text-paper-correct';
         if (dot) dot.className = 'w-2 h-2 rounded-full bg-paper-correct';
-        if (txt) txt.textContent = '☁️ 클라우드 동기화 켜짐';
-        if (loginPill) { loginPill.className = 'px-2.5 py-0.5 rounded-full bg-paper-correctTint text-paper-correct text-[11px] font-extrabold border border-paper-correct/30'; loginPill.textContent = '☁️ Supabase 연결됨'; }
-        if (cardPill) { cardPill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-paper-correctTint text-paper-correct border border-paper-correct/30'; cardPill.textContent = '✅ 연결 활성'; }
+        if (txt) txt.textContent = '클라우드 동기화 켜짐';
+        if (loginPill) { loginPill.className = 'px-2.5 py-0.5 rounded-full bg-paper-correctTint text-paper-correct text-[11px] font-extrabold border border-paper-correct/30'; loginPill.textContent = 'Supabase 연결됨'; }
+        if (cardPill) { cardPill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-paper-correctTint text-paper-correct border border-paper-correct/30'; cardPill.textContent = '연결 활성'; }
       } else {
         if (badge) badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1.5 btn-tactile bg-paper-soft border-paper-border text-paper-muted';
         if (dot) dot.className = 'w-2 h-2 rounded-full bg-paper-muted';
-        if (txt) txt.textContent = '☁️ 로컬 단독 모드';
+        if (txt) txt.textContent = '로컬 단독 모드';
         if (loginPill) { loginPill.className = 'px-2.5 py-0.5 rounded-full bg-paper-soft text-paper-muted text-[11px] font-bold border border-paper-border'; loginPill.textContent = '로컬 단독 모드'; }
         if (cardPill) { cardPill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-paper-soft text-paper-muted border border-paper-border'; cardPill.textContent = '미연결'; }
       }
@@ -1090,7 +1112,7 @@ notify pgrst, 'reload schema';</pre>
         updateCloudBadgeUI();
         setDiagnosticMessage('연결 성공: @supabase/supabase-js v2 createClient로 bigongsam_decks 조회가 정상 확인되었습니다.', 'success');
         await pullAllFromSupabase(false);
-        showToast('☁️ Supabase 연결 성공!', 'success');
+        showToast('Supabase 연결 성공!', 'success');
       } catch (err) {
         setDiagnosticMessage(`연결 예외: ${err?.message || '네트워크 또는 URL 형식을 확인하세요.'}`, 'error');
         showToast('Supabase 연결 오류', 'wrong');
@@ -1165,7 +1187,7 @@ notify pgrst, 'reload schema';</pre>
         const r3 = await syncUserProgressToSupabase(u);
         if (r3?.error) { showToast(`프로필 업로드 오류: ${r3.error.message}`, 'wrong'); return; }
       }
-      showToast(`⬆️ 클라우드 업로드 완료 (문제집 ${decks.length} · 문항 ${qs.length} · 프로필 ${users.length})`, 'success');
+      showToast(`클라우드 업로드 완료 (문제집 ${decks.length} · 문항 ${qs.length} · 프로필 ${users.length})`, 'success');
     }
 
     async function pullAllFromSupabase(notify = true) {
@@ -1235,7 +1257,7 @@ notify pgrst, 'reload schema';</pre>
         if (currentTab === 'wrong') renderWrongNoteView();
         if (currentTab === 'share') renderShareManageView();
         if (!activeNickname) renderLoginScreen();
-        if (notify) showToast(`⬇️ 동기화 완료 (신규 ${added}문항 · 총 ${getAllQuestions().length}문항)`, 'success');
+        if (notify) showToast(`동기화 완료 (신규 ${added}문항 · 총 ${getAllQuestions().length}문항)`, 'success');
       } catch (e) { if (notify) showToast(`동기화 오류: ${e?.message || '알 수 없음'}`, 'wrong'); }
     }
 
@@ -1328,13 +1350,20 @@ notify pgrst, 'reload schema';</pre>
     }
 
     function deleteCustomWorkbook(wbCode) {
-      const wb = customWorkbooks.find(w => w.code === wbCode);
+      const wb = getAllWorkbooksMap()[wbCode];
       if (!wb) return;
       openConfirmModal(`'${wb.name}' 문제집 삭제`, '이 문제집과 포함된 모든 문항(클라우드 포함)을 삭제할까요?', async () => {
-        customWorkbooks = customWorkbooks.filter(w => w.code !== wbCode);
+        if (BUILTIN_WORKBOOKS[wbCode]) {
+          if (!hiddenBuiltinCodes.includes(wbCode)) hiddenBuiltinCodes.push(wbCode);
+          saveHiddenBuiltinsLocal();
+        } else {
+          customWorkbooks = customWorkbooks.filter(w => w.code !== wbCode);
+          saveCustomWorkbooksLocal();
+        }
         customQuestions = customQuestions.filter(q => q.subject !== wbCode);
         quizConfig.subjects = quizConfig.subjects.filter(c => c !== wbCode);
-        saveCustomWorkbooksLocal(); saveCustomQuestionsLocal();
+        selectedShareWorkbookCodes.delete(wbCode);
+        saveCustomQuestionsLocal();
         if (supabaseConnected && supabaseClient) {
           try {
             await supabaseClient.from('bigongsam_questions').delete().eq('subject', wbCode);
@@ -1352,30 +1381,21 @@ notify pgrst, 'reload schema';</pre>
       });
     }
 
-    function clearWorkbookQuestions(wbCode) {
-      const meta = getWorkbookMeta(wbCode);
-      const cnt = customQuestions.filter(q => q.subject === wbCode).length;
-      if (!cnt) { showToast(`'${meta.name}'에 삭제할 추가·OCR 문항이 없습니다.`, 'info'); return; }
-      openConfirmModal(`'${meta.name}' 추가 문항 비우기`, `추가·OCR로 넣은 ${cnt}개 문항(클라우드 포함)을 모두 삭제할까요? (기본 내장 샘플은 유지)`, async () => {
-        customQuestions = customQuestions.filter(q => q.subject !== wbCode);
-        saveCustomQuestionsLocal();
-        if (supabaseConnected && supabaseClient) {
-          try { await supabaseClient.from('bigongsam_questions').delete().eq('subject', wbCode); } catch (e) {}
-        }
-        populateAllWorkbookSelects();
-        updateHeaderAndBadges();
-        if (currentTab === 'home') renderHomeView();
-        if (currentTab === 'add') renderAddQuestionView();
-        if (currentTab === 'share') renderShareManageView();
-        showToast(`'${meta.name}' 추가 문항 ${cnt}개가 삭제되었습니다.`, 'info');
-      });
+    function restoreBuiltinWorkbooks() {
+      hiddenBuiltinCodes = [];
+      saveHiddenBuiltinsLocal();
+      Object.keys(BUILTIN_WORKBOOKS).forEach(c => { if (!quizConfig.subjects.includes(c)) quizConfig.subjects.push(c); });
+      populateAllWorkbookSelects();
+      updateHeaderAndBadges();
+      if (currentTab === 'home') renderHomeView();
+      if (currentTab === 'share') renderShareManageView();
+      showToast('기본 5과목 문제집을 복원했습니다.', 'success');
     }
 
     function deleteSelectedWorkbookFromAdd() {
       const code = document.getElementById('cq-subject')?.value;
       if (!code) return;
-      if (BUILTIN_WORKBOOKS[code]) clearWorkbookQuestions(code);
-      else deleteCustomWorkbook(code);
+      deleteCustomWorkbook(code);
     }
 
     function populateAllWorkbookSelects(preferCode = null) {
@@ -1384,8 +1404,8 @@ notify pgrst, 'reload schema';</pre>
         const el = document.getElementById(id);
         if (!el) return;
         const prev = preferCode || el.value;
-        const customOpts = customWorkbooks.map(w => `<option value="${escapeHtml(w.code)}">⭐ ${escapeHtml(w.name)} (${getSubjectQuestionCount(w.code)})</option>`).join('');
-        const builtinOpts = Object.values(BUILTIN_WORKBOOKS).map(w => `<option value="${escapeHtml(w.code)}">📘 ${escapeHtml(w.name)} (${getSubjectQuestionCount(w.code)})</option>`).join('');
+        const customOpts = customWorkbooks.map(w => `<option value="${escapeHtml(w.code)}">${escapeHtml(w.name)} (${getSubjectQuestionCount(w.code)})</option>`).join('');
+        const builtinOpts = Object.values(BUILTIN_WORKBOOKS).filter(w => !hiddenBuiltinCodes.includes(w.code)).map(w => `<option value="${escapeHtml(w.code)}">${escapeHtml(w.name)} (${getSubjectQuestionCount(w.code)})</option>`).join('');
         el.innerHTML = (customOpts ? `<optgroup label="내 맞춤 문제집">${customOpts}</optgroup>` : '') + `<optgroup label="기본 5과목">${builtinOpts}</optgroup>`;
         if (prev && allWbs.some(w => w.code === prev)) el.value = prev;
         else if (id.startsWith('pdf-') && !prev) el.value = 'THEORY';
@@ -1395,7 +1415,7 @@ notify pgrst, 'reload schema';</pre>
         const curr = filterEl.value || '';
         const wbOpts = allWbs.map(w => {
           const addedCnt = customQuestions.filter(q => q.subject === w.code).length;
-          return `<option value="${escapeHtml(w.code)}">${w.isBuiltin ? '📘' : '⭐'} ${escapeHtml(w.name)} (${addedCnt}문항)</option>`;
+          return `<option value="${escapeHtml(w.code)}">${w.isBuiltin ? '' : ''} ${escapeHtml(w.name)} (${addedCnt}문항)</option>`;
         }).join('');
         filterEl.innerHTML = `<option value="">-- 문제집을 선택하세요 --</option>` + wbOpts;
         filterEl.value = allWbs.some(w => w.code === curr) ? curr : '';
@@ -1417,7 +1437,7 @@ notify pgrst, 'reload schema';</pre>
       document.getElementById('saved-profiles-list').innerHTML = Object.keys(usersMap).map(name => {
         const u = usersMap[name];
         const wrongCnt = Object.keys(u.wrongNotes || {}).filter(id => validIds.has(id)).length;
-        return `<button type="button" onclick="handleProfileChipClick('${escapeHtml(name)}')" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-paper-bg hover:bg-paper-accentTint border border-paper-border text-left flex items-center gap-2 btn-tactile"><span class="w-6 h-6 rounded-lg bg-paper-accent/15 text-paper-accent font-extrabold text-xs flex items-center justify-center">${escapeHtml(name.slice(0, 1))}</span><div><div class="text-xs font-extrabold">${escapeHtml(name)} ${u.pin ? '🔒' : ''}</div><div class="text-[10px] text-paper-muted">오답 ${wrongCnt}개</div></div></button>`;
+        return `<button type="button" onclick="handleProfileChipClick('${escapeHtml(name)}')" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-paper-bg hover:bg-paper-accentTint border border-paper-border text-left flex items-center gap-2 btn-tactile"><span class="w-6 h-6 rounded-lg bg-paper-accent/15 text-paper-accent font-extrabold text-xs flex items-center justify-center">${escapeHtml(name.slice(0, 1))}</span><div><div class="text-xs font-extrabold">${escapeHtml(name)} ${u.pin ? '' : ''}</div><div class="text-[10px] text-paper-muted">오답 ${wrongCnt}개</div></div></button>`;
       }).join('');
     }
 
@@ -1483,7 +1503,7 @@ notify pgrst, 'reload schema';</pre>
       const u = getCurrentUser();
       if (!u) return;
       document.getElementById('header-user-name').textContent = u.nickname;
-      document.getElementById('header-streak-badge').textContent = `🔥${u.streak || 1}일`;
+      document.getElementById('header-streak-badge').textContent = `${u.streak || 1}일`;
       const validIds = new Set(getAllQuestions().map(q => q.id));
       const wrongCount = Object.keys(u.wrongNotes || {}).filter(id => validIds.has(id)).length;
       document.getElementById('top-wrong-badge').textContent = wrongCount;
@@ -1536,10 +1556,8 @@ notify pgrst, 'reload schema';</pre>
       document.getElementById('subject-books-grid').innerHTML = allWbs.map(meta => {
         const checked = quizConfig.subjects.includes(meta.code);
         const subQs = allQs.filter(q => q.subject === meta.code);
-        const delBtn = !meta.isBuiltin
-          ? `<button type="button" onclick="event.stopPropagation(); deleteCustomWorkbook('${meta.code}')" title="문제집 삭제" class="px-2 py-1 rounded-lg bg-paper-wrongTint/80 hover:bg-paper-wrong hover:text-white text-paper-wrong text-[11px] font-bold transition-colors">🗑️</button>`
-          : '';
-        return `<div style="--spine-color:${meta.spineColor}" onclick="toggleSubjectSelection('${meta.code}')" class="book-spine cursor-pointer rounded-2xl border p-4 pl-5 transition-all btn-tactile flex items-start justify-between gap-3 ${checked ? 'bg-paper-surface border-paper-accent shadow-paper ring-1 ring-paper-accent/30' : 'bg-paper-soft/50 border-paper-border opacity-75'}"><div class="space-y-1 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.isBuiltin ? meta.code : '내 문제집')}</span><span class="text-sm sm:text-base font-extrabold">${escapeHtml(meta.name)}</span><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-paper-accentTint text-paper-accent">${subQs.length}문항</span></div><p class="text-xs text-paper-muted">${escapeHtml(meta.bookTitle)}</p></div><div class="flex items-center gap-1.5 shrink-0">${delBtn}<div class="w-6 h-6 rounded-lg border flex items-center justify-center ${checked ? 'bg-paper-accent border-paper-accent text-white' : 'bg-paper-surface border-paper-border text-transparent'}">✓</div></div></div>`;
+        const delBtn = `<button type="button" onclick="event.stopPropagation(); deleteCustomWorkbook('${meta.code}')" title="문제집 삭제" class="px-2 py-1 rounded-lg bg-paper-wrongTint/80 hover:bg-paper-wrong hover:text-white text-paper-wrong text-[11px] font-bold transition-colors">삭제</button>`;
+        return `<div style="--spine-color:${meta.spineColor}" onclick="toggleSubjectSelection('${meta.code}')" class="book-spine cursor-pointer rounded-2xl border p-4 pl-5 transition-all btn-tactile flex items-start justify-between gap-3 ${checked ? 'bg-paper-surface border-paper-accent shadow-paper ring-1 ring-paper-accent/30' : 'bg-paper-soft/50 border-paper-border opacity-75'}"><div class="space-y-1 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.isBuiltin ? meta.code : '맞춤')}</span><span class="text-sm sm:text-base font-extrabold">${escapeHtml(meta.name)}</span><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-paper-accentTint text-paper-accent">${subQs.length}문항</span></div><p class="text-xs text-paper-muted">${escapeHtml(meta.bookTitle)}</p></div><div class="flex items-center gap-1.5 shrink-0">${delBtn}<div class="w-6 h-6 rounded-lg border flex items-center justify-center ${checked ? 'bg-paper-accent border-paper-accent text-white' : 'bg-paper-surface border-paper-border text-transparent'}">✓</div></div></div>`;
       }).join('');
       renderQuizOptionButtons();
     }
@@ -1593,7 +1611,7 @@ notify pgrst, 'reload schema';</pre>
       document.getElementById('quiz-book-label').textContent = q.bookTitle || meta.shortBook;
       document.getElementById('quiz-stem').textContent = `Q${curr}. ${q.q}`;
       const bookmarked = u.wrongNotes && Boolean(u.wrongNotes[q.id]);
-      document.getElementById('quiz-bookmark-label').textContent = bookmarked ? '⭐ 보관됨' : '☆ 오답보관';
+      document.getElementById('quiz-bookmark-label').textContent = bookmarked ? '보관됨' : '오답보관';
       const picked = quizSession.choices[q.id];
       const revealed = quizSession.mode === 'IMMEDIATE' && Boolean(quizSession.revealed[q.id]);
       document.getElementById('quiz-options-list').innerHTML = q.options.map((opt, idx) => {
@@ -1717,7 +1735,7 @@ notify pgrst, 'reload schema';</pre>
       document.getElementById('wrong-subject-chips').innerHTML = chips.map(c => `<button type="button" onclick="wrongFilterSubject='${c.code}'; renderWrongNoteView();" class="min-h-[34px] px-3 py-1 rounded-xl border text-xs font-bold ${wrongFilterSubject === c.code ? 'bg-paper-accent text-white border-paper-accent' : 'bg-paper-bg border-paper-border'}">${escapeHtml(c.label)}</button>`).join('');
       document.getElementById('wrong-cards-container').innerHTML = items.length ? items.map(({ q, info, memo }) => {
         const meta = getWorkbookMeta(q.subject);
-        return `<article class="bg-paper-surface border border-paper-border rounded-2xl p-5 shadow-paper space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><div class="flex items-center gap-1.5"><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.name)}</span><span class="text-xs font-extrabold text-paper-wrong">오답 ${info.wrongCount || 1}회</span></div><button type="button" onclick="graduateWrongQuestion('${q.id}')" class="px-3 py-1 rounded-xl bg-paper-correctTint text-paper-correct text-xs font-extrabold btn-tactile">🎓 졸업</button></div><h3 class="text-base font-extrabold">${escapeHtml(q.q)}</h3><p class="text-xs text-paper-correct font-bold">정답: ${CIRCLED_NUMS[q.answer]} ${escapeHtml(q.options[q.answer])}</p>${q.explanation ? `<p class="text-xs text-paper-muted leading-relaxed">${escapeHtml(q.explanation)}</p>` : ''}${memo ? `<p class="text-xs bg-paper-bg border border-paper-border rounded-lg px-3 py-2 text-paper-ink">✍️ ${escapeHtml(memo)}</p>` : ''}</article>`;
+        return `<article class="bg-paper-surface border border-paper-border rounded-2xl p-5 shadow-paper space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><div class="flex items-center gap-1.5"><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.name)}</span><span class="text-xs font-extrabold text-paper-wrong">오답 ${info.wrongCount || 1}회</span></div><button type="button" onclick="graduateWrongQuestion('${q.id}')" class="px-3 py-1 rounded-xl bg-paper-correctTint text-paper-correct text-xs font-extrabold btn-tactile">졸업</button></div><h3 class="text-base font-extrabold">${escapeHtml(q.q)}</h3><p class="text-xs text-paper-correct font-bold">정답: ${CIRCLED_NUMS[q.answer]} ${escapeHtml(q.options[q.answer])}</p>${q.explanation ? `<p class="text-xs text-paper-muted leading-relaxed">${escapeHtml(q.explanation)}</p>` : ''}${memo ? `<p class="text-xs bg-paper-bg border border-paper-border rounded-lg px-3 py-2 text-paper-ink">${escapeHtml(memo)}</p>` : ''}</article>`;
       }).join('') : '<div class="bg-paper-surface border border-paper-border rounded-2xl p-8 text-center text-sm text-paper-muted">보관된 오답이 없습니다.</div>';
     }
     function graduateWrongQuestion(qId) { const u = getCurrentUser(); if (!u) return; delete u.wrongNotes[qId]; saveUsersLocal(); syncUserProgressToSupabase(u); updateHeaderAndBadges(); renderWrongNoteView(); }
@@ -1772,9 +1790,9 @@ notify pgrst, 'reload schema';</pre>
       const runLbl = document.getElementById('btn-run-pdf-label');
       if (runLbl) {
         if (isA) {
-          runLbl.textContent = isVision ? '🚀 모드 A: 대량 연속 AI Vision OCR 시작' : '⚡ 모드 A: 오프라인 텍스트 파서로 즉시 추출';
+          runLbl.textContent = isVision ? '모드 A: 대량 연속 AI Vision OCR 시작' : '모드 A: 오프라인 텍스트 파서로 즉시 추출';
         } else {
-          runLbl.textContent = `✨ 모드 B: 다음 10쪽 구간에서 AI 예상문제 ${pdfConfig.genCount}문항 생성`;
+          runLbl.textContent = `모드 B: 다음 10쪽 구간에서 AI 예상문제 ${pdfConfig.genCount}문항 생성`;
         }
       }
       document.querySelectorAll('.pdf-gencount-btn').forEach(b => { const on = Number(b.getAttribute('data-gencount')) === pdfConfig.genCount; b.className = `pdf-gencount-btn px-3 py-1.5 rounded-lg border text-xs font-bold ${on ? 'bg-paper-accent text-white border-paper-accent' : 'bg-paper-bg border-paper-border'}`; });
@@ -1890,8 +1908,8 @@ notify pgrst, 'reload schema';</pre>
         }
       }
       document.getElementById('pdf-file-title').textContent = pdfFileQueue.length === 1
-        ? `📄 ${pdfFileQueue[0].file.name}`
-        : `📚 ${pdfFileQueue.length}개 PDF 대기열 준비 완료`;
+        ? `${pdfFileQueue[0].file.name}`
+        : `${pdfFileQueue.length}개 PDF 대기열 준비 완료`;
       renderPdfFileQueue();
       updatePdfChunkStatusLabel();
       showToast(`${files.length}개 PDF 추가됨 (총 ${pdfFileQueue.length}개 대기열)`, 'success');
@@ -2059,7 +2077,7 @@ notify pgrst, 'reload schema';</pre>
       if (mEl && msg !== undefined) mEl.textContent = msg;
       if (sEl && stats !== undefined) sEl.textContent = stats;
       if (pEl && pct !== undefined) pEl.style.width = `${Math.max(3, Math.min(100, pct))}%`;
-      if (pauseBtn) pauseBtn.textContent = pdfBatchJob.paused ? '▶' : '⏸';
+      if (pauseBtn) pauseBtn.textContent = pdfBatchJob.paused ? '재개' : '일시정지';
     }
 
     async function acquireOcrWakeLock() {
@@ -2123,7 +2141,7 @@ notify pgrst, 'reload schema';</pre>
 
     async function callGeminiVisionOrText(parts, responseSchema, opts = {}) {
       const apiKey = (localStorage.getItem(STORAGE_GEMINI_KEY) || '').trim();
-      if (!apiKey) throw new Error('Gemini API 키가 설정되지 않았습니다. 위 [🔑 Gemini API 키 설정]에 키를 저장하세요.');
+      if (!apiKey) throw new Error('Gemini API 키가 설정되지 않았습니다. 위 [Gemini API 키 설정]에 키를 저장하세요.');
       const allModels = await resolveWorkingGeminiModels(apiKey);
       const tryModels = cachedWorkingGeminiModel
         ? [cachedWorkingGeminiModel, ...allModels.filter(m => m !== cachedWorkingGeminiModel)]
@@ -2248,7 +2266,7 @@ notify pgrst, 'reload schema';</pre>
 
     function togglePausePdfBatch() {
       pdfBatchJob.paused = !pdfBatchJob.paused;
-      document.getElementById('btn-batch-pause').textContent = pdfBatchJob.paused ? '▶ 이어하기' : '⏸ 일시정지';
+      document.getElementById('btn-batch-pause').textContent = pdfBatchJob.paused ? '이어하기' : '일시정지';
       updateGlobalOcrBar(pdfBatchJob.paused ? 'OCR 일시정지됨' : 'OCR 재개 중...');
     }
     function stopPdfBatchJob() {
@@ -2304,7 +2322,9 @@ notify pgrst, 'reload schema';</pre>
 
       pdfBatchJob = { running: true, paused: false, aborted: false, totalExtracted: 0 };
       acquireOcrWakeLock();
-      updateGlobalOcrBar(`대기열 ${workQueue.length}개 PDF 시작 중...`, '0문항', 5);
+      const hgStart = document.getElementById('pdf-progress-hourglass');
+      if (hgStart) hgStart.classList.add('hourglass-spin');
+      updateGlobalOcrBar('OCR 진행 중', '0문항', 5);
       document.getElementById('btn-batch-pause').classList.remove('hidden');
       document.getElementById('btn-batch-stop').classList.remove('hidden');
       document.getElementById('pdf-progress-wrap').classList.remove('hidden');
@@ -2336,7 +2356,7 @@ notify pgrst, 'reload schema';</pre>
           document.getElementById('pdf-progress-bar').style.width = '35%';
           const text = await extractTextFromPdfPages(loadedPdfDoc, startP, endP);
           if (isTextLayerGarbled(text)) {
-            if (logEl) logEl.textContent = '⚠️ 텍스트 레이어가 스캔본이거나 점(•) 깨짐 상태입니다. [1. 대량 연속 AI Vision OCR]로 전환하세요.';
+            if (logEl) logEl.textContent = '텍스트 레이어가 스캔본이거나 점(•) 깨짐 상태입니다. [1. 대량 연속 AI Vision OCR]로 전환하세요.';
             showToast('텍스트 레이어가 손상/스캔본입니다. Vision OCR 엔진을 사용하세요.', 'wrong');
             return;
           }
@@ -2479,11 +2499,11 @@ notify pgrst, 'reload schema';</pre>
             }
             completedBatches++;
             const pctNow = Math.max(5, Math.round((completedBatches / batches.length) * 100));
-            const msgNow = `${filePrefix}OCR 진행 (${completedBatches}/${batches.length} 배치 · ${cachedWorkingGeminiModel || 'AI'})`;
+            const msgNow = `${filePrefix}OCR 진행 중`;
             const statsNow = `누적 ${pdfBatchJob.totalExtracted}문항`;
             document.getElementById('pdf-progress-msg').textContent = msgNow;
             document.getElementById('pdf-progress-bar').style.width = `${pctNow}%`;
-            document.getElementById('pdf-progress-stats').textContent = `${statsNow} · 건너뜀 ${skippedPages.length}쪽`;
+            document.getElementById('pdf-progress-stats').textContent = statsNow;
             updateGlobalOcrBar(msgNow, statsNow, pctNow);
             if (currentTab === 'home') renderHomeView();
           };
@@ -2546,6 +2566,8 @@ notify pgrst, 'reload schema';</pre>
         pdfBatchJob.running = false;
         releaseOcrWakeLock();
         updateGlobalOcrBar();
+        const hg = document.getElementById('pdf-progress-hourglass');
+        if (hg) hg.classList.remove('hourglass-spin');
         document.getElementById('btn-batch-pause').classList.add('hidden');
         document.getElementById('btn-batch-stop').classList.add('hidden');
       }
@@ -2595,7 +2617,7 @@ notify pgrst, 'reload schema';</pre>
         <div class="rounded-2xl border p-4 space-y-2.5 ${it.selected ? 'bg-paper-bg border-paper-accent/40' : 'bg-paper-soft/50 border-paper-border opacity-60'}">
           <div class="flex items-center justify-between gap-2">
             <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer">
-              <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="pdfExtractedItems[${i}].selected=this.checked; renderPdfPreviewList();" class="w-4 h-4 accent-[#E86A33]" />
+              <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="pdfExtractedItems[${i}].selected=this.checked; renderPdfPreviewList();" class="w-4 h-4 accent-[#B85D3B]" />
               <span class="px-2 py-0.5 rounded-md bg-paper-accentTint text-paper-accent">#${i + 1}</span>
               <input type="text" value="${escapeHtml(it.chapter || '')}" oninput="updatePdfPreviewField(${i}, 'chapter', this.value)" placeholder="단원명" class="px-2 py-1 rounded-lg bg-paper-surface border border-paper-border text-[11px] font-bold w-36 sm:w-48" />
             </label>
@@ -2652,9 +2674,7 @@ notify pgrst, 'reload schema';</pre>
       }
       const meta = getWorkbookMeta(selectedWb);
       const list = customQuestions.filter(q => q.subject === selectedWb);
-      const headerAction = meta.isBuiltin
-        ? `<button type="button" onclick="clearWorkbookQuestions('${selectedWb}')" class="px-2.5 py-1 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold btn-tactile">🗑️ 추가 문항 비우기</button>`
-        : `<button type="button" onclick="deleteCustomWorkbook('${selectedWb}')" class="px-2.5 py-1 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold btn-tactile">🗑️ 문제집 전체 삭제</button>`;
+      const headerAction = `<button type="button" onclick="deleteCustomWorkbook('${selectedWb}')" class="px-2.5 py-1 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold btn-tactile">문제집 전체 삭제</button>`;
       if (!list.length) {
         container.innerHTML = `<div class="rounded-xl bg-paper-bg border border-paper-border p-4 flex items-center justify-between gap-2"><span class="text-xs text-paper-muted">'${escapeHtml(meta.name)}'에 추가·OCR 문항이 없습니다.</span>${headerAction}</div>`;
         return;
@@ -2670,7 +2690,7 @@ notify pgrst, 'reload schema';</pre>
       const accordions = Array.from(groups.entries()).map(([ch, qs]) => `
         <details class="rounded-xl bg-paper-bg border border-paper-border overflow-hidden">
           <summary class="cursor-pointer px-4 py-3 flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold text-paper-ink hover:bg-paper-soft/60 select-none">
-            <span class="truncate">📂 ${escapeHtml(ch)}</span>
+            <span class="truncate">${escapeHtml(ch)}</span>
             <span class="px-2 py-0.5 rounded-full bg-paper-accentTint text-paper-accent text-[11px] font-extrabold shrink-0">${qs.length}문항</span>
           </summary>
           <div class="p-3 pt-1 space-y-2 border-t border-paper-border/70">
@@ -2704,7 +2724,8 @@ notify pgrst, 'reload schema';</pre>
       const allWbs = getAllWorkbookList();
       if (!selectedShareWorkbookCodes.size) allWbs.forEach(w => selectedShareWorkbookCodes.add(w.code));
       document.getElementById('share-workbooks-checklist').innerHTML = allWbs.map(wb => `<label class="cursor-pointer rounded-xl border p-3 flex items-center gap-2 bg-paper-surface"><input type="checkbox" ${selectedShareWorkbookCodes.has(wb.code) ? 'checked' : ''} onchange="if(this.checked) selectedShareWorkbookCodes.add('${wb.code}'); else selectedShareWorkbookCodes.delete('${wb.code}');" /><span class="text-xs font-extrabold">${escapeHtml(wb.name)} (${getSubjectQuestionCount(wb.code)})</span></label>`).join('');
-      document.getElementById('custom-workbooks-manage-list').innerHTML = customWorkbooks.length ? customWorkbooks.map(wb => `<div class="rounded-xl bg-paper-bg border border-paper-border p-3.5 flex justify-between items-center"><span class="text-sm font-extrabold">${escapeHtml(wb.name)}</span><div class="flex gap-1.5"><button type="button" onclick="openEditWorkbookModal('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-surface border text-xs font-bold">수정</button><button type="button" onclick="deleteCustomWorkbook('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold">삭제</button></div></div>`).join('') : '<div class="text-xs text-paper-muted p-3">맞춤 문제집이 없습니다.</div>';
+      const restoreBtn = hiddenBuiltinCodes.length ? `<button type="button" onclick="restoreBuiltinWorkbooks()" class="w-full mt-2 min-h-[38px] rounded-xl border border-paper-border bg-paper-soft text-xs font-bold text-paper-ink btn-tactile">삭제한 기본 문제집 복원 (${hiddenBuiltinCodes.length}개)</button>` : '';
+      document.getElementById('custom-workbooks-manage-list').innerHTML = (allWbs.length ? allWbs.map(wb => `<div class="rounded-xl bg-paper-bg border border-paper-border p-3.5 flex justify-between items-center"><div class="flex items-center gap-2"><span class="text-sm font-extrabold">${escapeHtml(wb.name)}</span><span class="text-[11px] text-paper-muted">${getSubjectQuestionCount(wb.code)}문항</span></div><div class="flex gap-1.5">${!wb.isBuiltin ? `<button type="button" onclick="openEditWorkbookModal('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-surface border text-xs font-bold">수정</button>` : ''}<button type="button" onclick="deleteCustomWorkbook('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold">삭제</button></div></div>`).join('') : '<div class="text-xs text-paper-muted p-3">등록된 문제집이 없습니다.</div>') + restoreBtn;
     }
 
     async function shareSelectedWorkbooks(useWebShare) {
