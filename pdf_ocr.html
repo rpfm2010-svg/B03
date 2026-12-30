@@ -577,7 +577,7 @@
               <div class="w-full h-3 bg-paper-soft rounded-full overflow-hidden">
                 <div id="pdf-progress-bar" class="h-full bg-paper-accent transition-all duration-300" style="width: 5%"></div>
               </div>
-              <p id="pdf-batch-log" class="text-[11px] text-paper-muted font-mono truncate"></p>
+              <p id="pdf-batch-log" class="text-[11px] text-paper-muted font-mono break-words whitespace-pre-wrap"></p>
             </div>
           </div>
         </div>
@@ -1940,7 +1940,8 @@ notify pgrst, 'reload schema';</pre>
         [/(?:^|\n|\s)가\s*[.)]\s*/, /(?:^|\n|\s)나\s*[.)]\s*/, /(?:^|\n|\s)다\s*[.)]\s*/, /(?:^|\n|\s)라\s*[.)]\s*/],
         [/(?:^|\n|\s)\(?A\s*[.)]\s+/, /(?:^|\n|\s)\(?B\s*[.)]\s+/, /(?:^|\n|\s)\(?C\s*[.)]\s+/, /(?:^|\n|\s)\(?D\s*[.)]\s+/],
         [/(?:^|\n|\s)\(?a\s*[.)]\s+/, /(?:^|\n|\s)\(?b\s*[.)]\s+/, /(?:^|\n|\s)\(?c\s*[.)]\s+/, /(?:^|\n|\s)\(?d\s*[.)]\s+/],
-        [/(?:^|\n)\s*A\s*[—\-:]\s*/, /(?:^|\n)\s*B\s*[—\-:]\s*/, /(?:^|\n)\s*C\s*[—\-:]\s*/, /(?:^|\n)\s*D\s*[—\-:]\s*/]
+        [/(?:^|\n)\s*A\s*[—\-:]\s*/, /(?:^|\n)\s*B\s*[—\-:]\s*/, /(?:^|\n)\s*C\s*[—\-:]\s*/, /(?:^|\n)\s*D\s*[—\-:]\s*/],
+        [/(?:^|\n)\s*A(?:\s{2,}|\n)/, /(?:^|\n)\s*B(?:\s{2,}|\n)/, /(?:^|\n)\s*C(?:\s{2,}|\n)/, /(?:^|\n)\s*D(?:\s{2,}|\n)/]
       ];
       for (const [r1, r2, r3, r4] of markerSets) {
         const m1 = body.match(r1);
@@ -2350,13 +2351,15 @@ notify pgrst, 'reload schema';</pre>
           }
           document.getElementById('pdf-progress-bar').style.width = '100%';
           document.getElementById('pdf-progress-stats').textContent = `누적 ${pdfBatchJob.totalExtracted}문항`;
-          if (logEl) {
-            if (parsed.length === 0) {
-              const sample = text.replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
-              logEl.textContent = `오프라인 파싱 0문항 (추출 텍스트 샘플: "${sample}...") → 형식이 특수하면 1. AI Vision OCR을 사용하세요.`;
-            } else {
-              logEl.textContent = `오프라인 파싱 완료: ${parsed.length}문항 감지`;
+          if (parsed.length === 0) {
+            document.getElementById('pdf-progress-msg').textContent = '오프라인 파싱 0문항 (아래 추출 텍스트 샘플을 확인하세요)';
+            if (logEl) {
+              const sample = text.replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '\n[P]\n').trim().slice(0, 320);
+              logEl.textContent = `[추출 텍스트 샘플]\n${sample}`;
             }
+          } else {
+            document.getElementById('pdf-progress-msg').textContent = `오프라인 파싱 완료 (${parsed.length}문항)`;
+            if (logEl) logEl.textContent = `오프라인 파싱 완료: ${parsed.length}문항 감지`;
           }
         }
         // MODE B — 10-page auto-cycling AI question generator + dedup + Fisher-Yates shuffle
