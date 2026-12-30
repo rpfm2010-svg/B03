@@ -1938,7 +1938,9 @@ notify pgrst, 'reload schema';</pre>
         [/(?:^|\s)\(1\)\s*/, /(?:^|\s)\(2\)\s*/, /(?:^|\s)\(3\)\s*/, /(?:^|\s)\(4\)\s*/],
         [/(?:^|\n|\s)1\)\s+/, /(?:^|\n|\s)2\)\s+/, /(?:^|\n|\s)3\)\s+/, /(?:^|\n|\s)4\)\s+/],
         [/(?:^|\n|\s)가\s*[.)]\s*/, /(?:^|\n|\s)나\s*[.)]\s*/, /(?:^|\n|\s)다\s*[.)]\s*/, /(?:^|\n|\s)라\s*[.)]\s*/],
-        [/(?:^|\n|\s)\(?[Aa]\s*[.)]\s*/, /(?:^|\n|\s)\(?[Bb]\s*[.)]\s*/, /(?:^|\n|\s)\(?[Cc]\s*[.)]\s*/, /(?:^|\n|\s)\(?[Dd]\s*[.)]\s*/]
+        [/(?:^|\n|\s)\(?A\s*[.)]\s+/, /(?:^|\n|\s)\(?B\s*[.)]\s+/, /(?:^|\n|\s)\(?C\s*[.)]\s+/, /(?:^|\n|\s)\(?D\s*[.)]\s+/],
+        [/(?:^|\n|\s)\(?a\s*[.)]\s+/, /(?:^|\n|\s)\(?b\s*[.)]\s+/, /(?:^|\n|\s)\(?c\s*[.)]\s+/, /(?:^|\n|\s)\(?d\s*[.)]\s+/],
+        [/(?:^|\n)\s*A\s*[—\-:]\s*/, /(?:^|\n)\s*B\s*[—\-:]\s*/, /(?:^|\n)\s*C\s*[—\-:]\s*/, /(?:^|\n)\s*D\s*[—\-:]\s*/]
       ];
       for (const [r1, r2, r3, r4] of markerSets) {
         const m1 = body.match(r1);
@@ -1954,21 +1956,33 @@ notify pgrst, 'reload schema';</pre>
         const i3 = s2 + m3.index;
         const s3 = i3 + m3[0].length;
         const m4 = body.slice(s3).match(r4);
-        if (!m4) continue;
-        const i4 = s3 + m4.index;
-        const s4 = i4 + m4[0].length;
 
         const stem = body.slice(0, i1).replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, ' ').trim();
         const opt1 = body.slice(s1, i2).replace(/\s+/g, ' ').trim();
         const opt2 = body.slice(s2, i3).replace(/\s+/g, ' ').trim();
-        const opt3 = body.slice(s3, i4).replace(/\s+/g, ' ').trim();
-        const after4 = body.slice(s4);
-        const ansSplit = after4.split(/(?=(?:【|\[)?\s*(?:정답|답|해설|Answer)\s*(?:】|\])?\s*[:：]?)/i);
-        const opt4Raw = (ansSplit[0] || '').replace(/---\s*\[PAGE\s*\d+\]\s*---[\s\S]*/, '');
-        const opt4 = opt4Raw.split('\n')[0].replace(/\s+/g, ' ').trim();
-        const tail = after4.slice(Math.min(after4.length, opt4.length));
-        if (stem && opt1 && opt2 && opt3 && opt4) {
-          return { stem, opts: [opt1, opt2, opt3, opt4], tail };
+
+        if (m4) {
+          const i4 = s3 + m4.index;
+          const s4 = i4 + m4[0].length;
+          const opt3 = body.slice(s3, i4).replace(/\s+/g, ' ').trim();
+          const after4 = body.slice(s4);
+          const ansSplit = after4.split(/(?=(?:【|\[)?\s*(?:정답|답|해설|Answer|Ans|Correct|Explanation)\s*(?:】|\])?\s*[:：(]?)/i);
+          const opt4Raw = (ansSplit[0] || '').replace(/---\s*\[PAGE\s*\d+\]\s*---[\s\S]*/, '');
+          const opt4 = opt4Raw.split('\n')[0].replace(/\s+/g, ' ').trim();
+          const tail = after4.slice(Math.min(after4.length, opt4.length));
+          if (stem && opt1 && opt2 && opt3 && opt4) {
+            return { stem, opts: [opt1, opt2, opt3, opt4], tail };
+          }
+        } else {
+          // Support 3-choice English aviation exams (e.g. FAA A/B/C)
+          const after3 = body.slice(s3);
+          const ansSplit = after3.split(/(?=(?:【|\[)?\s*(?:정답|답|해설|Answer|Ans|Correct|Explanation)\s*(?:】|\])?\s*[:：(]?)/i);
+          const opt3Raw = (ansSplit[0] || '').replace(/---\s*\[PAGE\s*\d+\]\s*---[\s\S]*/, '');
+          const opt3 = opt3Raw.split('\n')[0].replace(/\s+/g, ' ').trim();
+          const tail = after3.slice(Math.min(after3.length, opt3.length));
+          if (stem && opt1 && opt2 && opt3) {
+            return { stem, opts: [opt1, opt2, opt3], tail };
+          }
         }
       }
       return null;
@@ -1977,24 +1991,24 @@ notify pgrst, 'reload schema';</pre>
     function parseQuestionsOfflineFromText(rawText, defaultChapter = '오프라인 파싱') {
       const text = String(rawText || '').replace(/\r/g, '');
       const results = [];
-      // Support: "1.", "01.", "1)", "문 1.", "문제 1.", "[문제] 1.", "【문제】 39.", "Q1." (with or without space)
-      const blocks = text.split(/(?=(?:^|\n)\s*(?:(?:【|\[)?\s*문제\s*(?:】|\])?\s*|문\s*|Q\s*)?\d{1,3}\s*[.)]\s*[^\d\n])/i);
+      // Support Korean & English headers: "1.", "8124.", "Q1.", "Question 1:", "[문제] 1.", "【문제】 39."
+      const blocks = text.split(/(?=(?:^|\n)\s*(?:(?:【|\[)?\s*문제\s*(?:】|\])?\s*|문\s*|Question\s*|Q\.?\s*)?\d{1,5}\s*[.):]\s*[^\d\n])/i);
       for (const block of blocks) {
         const trimmed = block.trim();
-        const headerMatch = trimmed.match(/^(?:(?:【|\[)?\s*문제\s*(?:】|\])?\s*|문\s*|Q\s*)?(\d{1,3})\s*[.)]\s*([\s\S]+)/i);
+        const headerMatch = trimmed.match(/^(?:(?:【|\[)?\s*문제\s*(?:】|\])?\s*|문\s*|Question\s*|Q\.?\s*)?(\d{1,5})\s*[.):]\s*([\s\S]+)/i);
         if (!headerMatch) continue;
         const body = headerMatch[2];
         const parsed = extractFourOptionsFromBody(body);
         if (!parsed) continue;
         const { stem, opts, tail } = parsed;
         let answer = 0;
-        const ansMatch = tail.match(/(?:【|\[)?\s*(?:정답|답|Answer)\s*(?:】|\])?\s*[:：]?\s*([①②③④1-4가나다라A-Da-d])/i);
+        const ansMatch = tail.match(/(?:【|\[)?\s*(?:정답|답|Answer|Ans|Correct(?:\s*Answer)?)\s*(?:】|\])?\s*(?:is\s*)?[:：(\s]*([①②③④1-4가나다라A-Da-d])(?:\)|\b)/i);
         if (ansMatch) {
           const k = ansMatch[1].toUpperCase();
           const map = { '①': 0, '1': 0, '가': 0, 'A': 0, '②': 1, '2': 1, '나': 1, 'B': 1, '③': 2, '3': 2, '다': 2, 'C': 2, '④': 3, '4': 3, '라': 3, 'D': 3 };
-          if (map[k] !== undefined) answer = map[k];
+          if (map[k] !== undefined && map[k] < opts.length) answer = map[k];
         }
-        const expMatch = tail.match(/(?:【|\[)?\s*해설\s*(?:】|\])?\s*[:：]?\s*([\s\S]+)/);
+        const expMatch = tail.match(/(?:【|\[)?\s*(?:해설|Explanation)\s*(?:】|\])?\s*[:：]?\s*([\s\S]+)/i);
         const explanation = expMatch ? expMatch[1].replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, ' ').trim() : '';
         results.push({ chapter: defaultChapter, q: stem, options: opts, answer, explanation });
       }
@@ -2449,7 +2463,7 @@ notify pgrst, 'reload schema';</pre>
               const parsed = await callGeminiExtractWithEscalation(parts, schema);
               valid.push(...(Array.isArray(parsed) ? parsed : []));
             }
-            valid = valid.filter(it => it && it.q && Array.isArray(it.options) && it.options.length === 4);
+            valid = valid.filter(it => it && it.q && Array.isArray(it.options) && it.options.length >= 3 && it.options.length <= 4);
 
             if (autoSave) {
               const savedNow = await saveBatchQuestionsImmediately(valid, targetWb);
