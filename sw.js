@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bigongsam-pwa-v2';
+﻿const CACHE_NAME = 'bigongsam-pwa-v3';
 const CORE_ASSETS = ['./pdf_ocr.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
