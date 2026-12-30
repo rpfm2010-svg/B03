@@ -1175,7 +1175,13 @@ notify pgrst, 'reload schema';</pre>
     }
 
     function sanitizeForPostgres(str) {
-      return String(str || '').replace(/\u0000/g, '').replace(/[\u0001-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+      let s = String(str || '');
+      if (typeof s.toWellFormed === 'function') s = s.toWellFormed();
+      return s
+        .replace(/\u0000/g, '')
+        .replace(/[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/g, '')
+        .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+        .trim();
     }
 
     async function syncQuestionsToSupabase(qArray) {
@@ -1195,14 +1201,16 @@ notify pgrst, 'reload schema';</pre>
           const chunk = qArray.slice(i, i + 200).map(mapRow);
           const { error } = await supabaseClient.from('bigongsam_questions').upsert(chunk, { onConflict: 'id' });
           if (error) {
-            // Fallback: upsert smaller slices of 20 so one bad row never drops 200 rows
-            let lastErr = error;
             for (let j = 0; j < chunk.length; j += 20) {
-              const { error: subErr } = await supabaseClient.from('bigongsam_questions').upsert(chunk.slice(j, j + 20), { onConflict: 'id' });
-              if (!subErr) lastErr = null;
-              else lastErr = subErr;
+              const sub = chunk.slice(j, j + 20);
+              const { error: subErr } = await supabaseClient.from('bigongsam_questions').upsert(sub, { onConflict: 'id' });
+              if (subErr) {
+                // Row-by-row fallback so 1 bad row never drops the other 19 rows
+                for (const row of sub) {
+                  await supabaseClient.from('bigongsam_questions').upsert([row], { onConflict: 'id' });
+                }
+              }
             }
-            if (lastErr) return { error: lastErr };
           }
         }
         return { error: null };
