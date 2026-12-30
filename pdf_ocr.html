@@ -240,6 +240,24 @@
           </button>
         </div>
       </div>
+      <!-- Global Background OCR Status Bar (visible across all tabs while running) -->
+      <div id="global-ocr-bar" class="hidden border-t border-paper-accent/30 bg-paper-accentTint/95">
+        <div class="max-w-[960px] mx-auto px-4 py-1.5 flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="w-2 h-2 rounded-full bg-paper-accent animate-pulse shrink-0"></span>
+            <span id="global-ocr-msg" class="font-extrabold text-paper-ink truncate">PDF OCR 백그라운드 진행 중...</span>
+            <span id="global-ocr-stats" class="px-2 py-0.5 rounded-full bg-paper-surface border border-paper-accent/30 text-paper-accent font-extrabold text-[11px] shrink-0">0문항</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="togglePausePdfBatch()" id="global-ocr-pause-btn" class="px-2.5 py-1 rounded-lg bg-paper-ink text-white text-[11px] font-bold">⏸</button>
+            <button type="button" onclick="stopPdfBatchJob()" class="px-2.5 py-1 rounded-lg bg-paper-wrong text-white text-[11px] font-bold">⏹</button>
+            <button type="button" onclick="switchTab('pdf')" class="px-2.5 py-1 rounded-lg bg-paper-surface border border-paper-border text-paper-ink text-[11px] font-bold">보기</button>
+          </div>
+        </div>
+        <div class="w-full h-1 bg-paper-soft">
+          <div id="global-ocr-progress" class="h-full bg-paper-accent transition-all duration-300" style="width: 5%"></div>
+        </div>
+      </div>
     </header>
 
     <div class="max-w-[960px] w-full mx-auto px-4 pt-5 flex-1">
@@ -485,6 +503,13 @@
                   <div class="text-[11px] text-paper-muted">중단해도 이전 배치까지 추출된 문항은 유지됩니다.</div>
                 </div>
                 <input type="checkbox" id="pdf-auto-save-toggle" checked class="w-5 h-5 accent-[#E86A33] shrink-0" />
+              </label>
+              <label class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-paper-bg border border-paper-border cursor-pointer">
+                <div>
+                  <div class="text-xs font-bold text-paper-ink">🔎 스캔본 이론 페이지 사전 분류 (선택)</div>
+                  <div class="text-[11px] text-paper-muted">끄면 20장 묶음 분류 없이 바로 6쪽씩 안정적으로 OCR을 시작합니다.</div>
+                </div>
+                <input type="checkbox" id="pdf-preclassify-toggle" class="w-4 h-4 accent-[#E86A33] shrink-0" />
               </label>
             </div>
 
@@ -815,9 +840,9 @@ notify pgrst, 'reload schema';</pre>
     let loadedPdfName = '';
     let loadedPdfFingerprint = '';
     const PDF_CHUNK_SIZE = 10;
-    const OCR_BATCH_PAGES = 8;
-    const OCR_CONCURRENCY_START = 3;
-    const OCR_CONCURRENCY_MAX = 5;
+    const OCR_BATCH_PAGES = 6;
+    const OCR_CONCURRENCY_START = 2;
+    const OCR_CONCURRENCY_MAX = 3;
 
     let pdfConfig = { mainCategory: 'MODE_A', subEngineA: 'A_VISION_BATCH', chunkStrategyB: 'AUTO_CYCLE', genCount: 10 };
     let pdfBatchJob = { running: false, paused: false, aborted: false, totalExtracted: 0 };
@@ -1838,9 +1863,43 @@ notify pgrst, 'reload schema';</pre>
     let geminiRateHits = 0;
     let cachedWorkingGeminiModel = null;
     let cachedGeminiModelList = null;
+    const deadGeminiModels = new Set();
+    let ocrWakeLock = null;
+
+    function updateGlobalOcrBar(msg, stats, pct) {
+      const bar = document.getElementById('global-ocr-bar');
+      if (!bar) return;
+      if (pdfBatchJob.running) bar.classList.remove('hidden');
+      else bar.classList.add('hidden');
+      const mEl = document.getElementById('global-ocr-msg');
+      const sEl = document.getElementById('global-ocr-stats');
+      const pEl = document.getElementById('global-ocr-progress');
+      const pauseBtn = document.getElementById('global-ocr-pause-btn');
+      if (mEl && msg !== undefined) mEl.textContent = msg;
+      if (sEl && stats !== undefined) sEl.textContent = stats;
+      if (pEl && pct !== undefined) pEl.style.width = `${Math.max(3, Math.min(100, pct))}%`;
+      if (pauseBtn) pauseBtn.textContent = pdfBatchJob.paused ? '▶' : '⏸';
+    }
+
+    async function acquireOcrWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !ocrWakeLock) {
+          ocrWakeLock = await navigator.wakeLock.request('screen');
+          ocrWakeLock.addEventListener('release', () => { ocrWakeLock = null; });
+        }
+      } catch (e) {}
+    }
+    async function releaseOcrWakeLock() {
+      try { if (ocrWakeLock) { await ocrWakeLock.release(); ocrWakeLock = null; } } catch (e) {}
+    }
+    window.addEventListener('beforeunload', (e) => {
+      if (pdfBatchJob.running) { e.preventDefault(); e.returnValue = ''; }
+    });
 
     async function resolveWorkingGeminiModels(apiKey) {
-      if (cachedGeminiModelList && cachedGeminiModelList.length) return cachedGeminiModelList;
+      if (cachedGeminiModelList && cachedGeminiModelList.length) {
+        return cachedGeminiModelList.filter(m => !deadGeminiModels.has(m));
+      }
       const live = await discoverAvailableGeminiModels(apiKey);
       const filtered = live.filter(n =>
         n.includes('flash') &&
@@ -1850,14 +1909,14 @@ notify pgrst, 'reload schema';</pre>
         !n.includes('live') &&
         !n.includes('robotics')
       );
-      const isPreview = n => n.includes('preview') || n.includes('exp');
-      const stableFlash = filtered.filter(n => !n.includes('lite') && !isPreview(n));
-      const stableLite = filtered.filter(n => n.includes('lite') && !isPreview(n));
-      const previewFlash = filtered.filter(n => !n.includes('lite') && isPreview(n));
-      const previewLite = filtered.filter(n => n.includes('lite') && isPreview(n));
-      const ordered = [...stableFlash, ...stableLite, ...previewFlash, ...previewLite];
+      const isAliasOrPreview = n => n.includes('latest') || n.includes('preview') || n.includes('exp');
+      // Prefer versioned stable flash models (e.g. gemini-3.5-flash) before -latest aliases and previews
+      const versionedFlash = filtered.filter(n => !n.includes('lite') && !isAliasOrPreview(n));
+      const versionedLite = filtered.filter(n => n.includes('lite') && !isAliasOrPreview(n));
+      const otherFlash = filtered.filter(n => isAliasOrPreview(n));
+      const ordered = [...versionedFlash, ...versionedLite, ...otherFlash];
       cachedGeminiModelList = ordered.length ? ordered : (live.length ? live : ['gemini-2.5-flash', 'gemini-2.5-flash-lite']);
-      return cachedGeminiModelList;
+      return cachedGeminiModelList.filter(m => !deadGeminiModels.has(m));
     }
 
     async function renderPageListToBase64(pdfDoc, pages, scale = 1.2, quality = 0.72) {
@@ -1899,6 +1958,7 @@ notify pgrst, 'reload schema';</pre>
           }
           lastErr = new Error(`Gemini HTTP ${res.status} (${model})`);
           if (res.status === 404 || res.status === 400) {
+            if (res.status === 404) deadGeminiModels.add(model);
             if (cachedWorkingGeminiModel === model) cachedWorkingGeminiModel = null;
             break;
           }
@@ -1986,8 +2046,16 @@ notify pgrst, 'reload schema';</pre>
       return out.join(', ');
     }
 
-    function togglePausePdfBatch() { pdfBatchJob.paused = !pdfBatchJob.paused; document.getElementById('btn-batch-pause').textContent = pdfBatchJob.paused ? '▶ 이어하기' : '⏸ 일시정지'; }
-    function stopPdfBatchJob() { pdfBatchJob.aborted = true; pdfBatchJob.paused = false; }
+    function togglePausePdfBatch() {
+      pdfBatchJob.paused = !pdfBatchJob.paused;
+      document.getElementById('btn-batch-pause').textContent = pdfBatchJob.paused ? '▶ 이어하기' : '⏸ 일시정지';
+      updateGlobalOcrBar(pdfBatchJob.paused ? 'OCR 일시정지됨' : 'OCR 재개 중...');
+    }
+    function stopPdfBatchJob() {
+      pdfBatchJob.aborted = true;
+      pdfBatchJob.paused = false;
+      updateGlobalOcrBar('OCR 중단 중...');
+    }
 
     async function saveBatchQuestionsImmediately(items, targetCode) {
       const meta = getWorkbookMeta(targetCode);
@@ -2024,6 +2092,8 @@ notify pgrst, 'reload schema';</pre>
       const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: { chapter: { type: 'STRING' }, q: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } }, answer: { type: 'INTEGER' }, explanation: { type: 'STRING' } }, required: ['q', 'options', 'answer', 'explanation'] } };
 
       pdfBatchJob = { running: true, paused: false, aborted: false, totalExtracted: 0 };
+      acquireOcrWakeLock();
+      updateGlobalOcrBar('PDF 처리 시작 중...', '0문항', 5);
       document.getElementById('btn-batch-pause').classList.remove('hidden');
       document.getElementById('btn-batch-stop').classList.remove('hidden');
       document.getElementById('pdf-progress-wrap').classList.remove('hidden');
@@ -2113,10 +2183,14 @@ notify pgrst, 'reload schema';</pre>
             kinds.set(p, classifyPageByText(t));
           }
           const garbledPages = rangePages.filter(p => kinds.get(p) === 'GARBLED');
-          if (garbledPages.length) {
+          const usePreClassify = Boolean(document.getElementById('pdf-preclassify-toggle')?.checked);
+          if (garbledPages.length && usePreClassify) {
             document.getElementById('pdf-progress-msg').textContent = `스캔/손상 ${garbledPages.length}쪽 초경량 분류 중...`;
+            updateGlobalOcrBar(`스캔 ${garbledPages.length}쪽 분류 중...`, '0문항', 10);
             const aiKinds = await classifyGarbledPagesWithAI(garbledPages);
             garbledPages.forEach(p => { const k = aiKinds.get(p) || 'Q'; kinds.set(p, k === 'A' ? 'ANSWER_IMG' : (k === 'T' ? 'THEORY_IMG' : 'QUESTION_IMG')); });
+          } else {
+            garbledPages.forEach(p => kinds.set(p, 'QUESTION_IMG'));
           }
           const isQ = p => ['QUESTION', 'QUESTION_IMG'].includes(kinds.get(p));
           const isA = p => ['ANSWER', 'ANSWER_IMG'].includes(kinds.get(p));
@@ -2175,9 +2249,14 @@ notify pgrst, 'reload schema';</pre>
               if (logEl) logEl.textContent = `[${tags.join('+')}] ${label} 완료 (+${valid.length}문항 대기열, 누적 ${pdfBatchJob.totalExtracted}문항)`;
             }
             completedBatches++;
-            document.getElementById('pdf-progress-msg').textContent = `터보 처리 중 (${completedBatches}/${batches.length} 배치 · 병렬 ${ocrConcurrency})`;
-            document.getElementById('pdf-progress-bar').style.width = `${Math.max(5, Math.round((completedBatches / batches.length) * 100))}%`;
-            document.getElementById('pdf-progress-stats').textContent = `누적 ${pdfBatchJob.totalExtracted}문항 · 건너뜀 ${skippedPages.length}쪽`;
+            const pctNow = Math.max(5, Math.round((completedBatches / batches.length) * 100));
+            const msgNow = `OCR 진행 중 (${completedBatches}/${batches.length} 배치 · ${cachedWorkingGeminiModel || 'AI'})`;
+            const statsNow = `누적 ${pdfBatchJob.totalExtracted}문항`;
+            document.getElementById('pdf-progress-msg').textContent = msgNow;
+            document.getElementById('pdf-progress-bar').style.width = `${pctNow}%`;
+            document.getElementById('pdf-progress-stats').textContent = `${statsNow} · 건너뜀 ${skippedPages.length}쪽`;
+            updateGlobalOcrBar(msgNow, statsNow, pctNow);
+            if (currentTab === 'home') renderHomeView();
           };
 
           // Adaptive parallel pool: shrink on 429, grow after clean successes
@@ -2224,6 +2303,8 @@ notify pgrst, 'reload schema';</pre>
         showToast(`PDF 처리 오류: ${err.message}`, 'wrong');
       } finally {
         pdfBatchJob.running = false;
+        releaseOcrWakeLock();
+        updateGlobalOcrBar();
         document.getElementById('btn-batch-pause').classList.add('hidden');
         document.getElementById('btn-batch-stop').classList.add('hidden');
       }
