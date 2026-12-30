@@ -1932,56 +1932,69 @@ notify pgrst, 'reload schema';</pre>
       return (dots / cleaned.length) > 0.18 || (readable / cleaned.length) < 0.35;
     }
 
+    function extractFourOptionsFromBody(body) {
+      const markerSets = [
+        [/①/, /②/, /③/, /④/],
+        [/(?:^|\s)\(1\)\s*/, /(?:^|\s)\(2\)\s*/, /(?:^|\s)\(3\)\s*/, /(?:^|\s)\(4\)\s*/],
+        [/(?:^|\n|\s)1\)\s+/, /(?:^|\n|\s)2\)\s+/, /(?:^|\n|\s)3\)\s+/, /(?:^|\n|\s)4\)\s+/],
+        [/(?:^|\n|\s)가\s*[.)]\s*/, /(?:^|\n|\s)나\s*[.)]\s*/, /(?:^|\n|\s)다\s*[.)]\s*/, /(?:^|\n|\s)라\s*[.)]\s*/],
+        [/(?:^|\n|\s)\(?[Aa]\s*[.)]\s*/, /(?:^|\n|\s)\(?[Bb]\s*[.)]\s*/, /(?:^|\n|\s)\(?[Cc]\s*[.)]\s*/, /(?:^|\n|\s)\(?[Dd]\s*[.)]\s*/]
+      ];
+      for (const [r1, r2, r3, r4] of markerSets) {
+        const m1 = body.match(r1);
+        if (!m1) continue;
+        const i1 = m1.index;
+        const s1 = i1 + m1[0].length;
+        const m2 = body.slice(s1).match(r2);
+        if (!m2) continue;
+        const i2 = s1 + m2.index;
+        const s2 = i2 + m2[0].length;
+        const m3 = body.slice(s2).match(r3);
+        if (!m3) continue;
+        const i3 = s2 + m3.index;
+        const s3 = i3 + m3[0].length;
+        const m4 = body.slice(s3).match(r4);
+        if (!m4) continue;
+        const i4 = s3 + m4.index;
+        const s4 = i4 + m4[0].length;
+
+        const stem = body.slice(0, i1).replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, ' ').trim();
+        const opt1 = body.slice(s1, i2).replace(/\s+/g, ' ').trim();
+        const opt2 = body.slice(s2, i3).replace(/\s+/g, ' ').trim();
+        const opt3 = body.slice(s3, i4).replace(/\s+/g, ' ').trim();
+        const after4 = body.slice(s4);
+        const ansSplit = after4.split(/(?=(?:【|\[)?\s*(?:정답|답|해설|Answer)\s*(?:】|\])?\s*[:：]?)/i);
+        const opt4Raw = (ansSplit[0] || '').replace(/---\s*\[PAGE\s*\d+\]\s*---[\s\S]*/, '');
+        const opt4 = opt4Raw.split('\n')[0].replace(/\s+/g, ' ').trim();
+        const tail = after4.slice(Math.min(after4.length, opt4.length));
+        if (stem && opt1 && opt2 && opt3 && opt4) {
+          return { stem, opts: [opt1, opt2, opt3, opt4], tail };
+        }
+      }
+      return null;
+    }
+
     function parseQuestionsOfflineFromText(rawText, defaultChapter = '오프라인 파싱') {
       const text = String(rawText || '').replace(/\r/g, '');
       const results = [];
-      // Split by numbered question starts: e.g. "1.", "01.", "문 1.", "1)"
-      const blocks = text.split(/(?=(?:^|\n)\s*(?:문\s*)?\d{1,3}\s*[.)]\s+[^\d\n])/);
+      // Support: "1.", "01.", "1)", "문 1.", "문제 1.", "[문제] 1.", "【문제】 39.", "Q1." (with or without space)
+      const blocks = text.split(/(?=(?:^|\n)\s*(?:(?:【|\[)?\s*문제\s*(?:】|\])?\s*|문\s*|Q\s*)?\d{1,3}\s*[.)]\s*[^\d\n])/i);
       for (const block of blocks) {
         const trimmed = block.trim();
-        const headerMatch = trimmed.match(/^(?:문\s*)?(\d{1,3})\s*[.)]\s+([\s\S]+)/);
+        const headerMatch = trimmed.match(/^(?:(?:【|\[)?\s*문제\s*(?:】|\])?\s*|문\s*|Q\s*)?(\d{1,3})\s*[.)]\s*([\s\S]+)/i);
         if (!headerMatch) continue;
         const body = headerMatch[2];
-        // Support circled numbers ① ② ③ ④ or 가. 나. 다. 라.
-        let opts = null;
-        let stem = '';
-        let tail = '';
-        const c1 = body.indexOf('①');
-        const c2 = body.indexOf('②', c1 + 1);
-        const c3 = body.indexOf('③', c2 + 1);
-        const c4 = body.indexOf('④', c3 + 1);
-        if (c1 >= 0 && c2 > c1 && c3 > c2 && c4 > c3) {
-          stem = body.slice(0, c1).replace(/\s+/g, ' ').trim();
-          const opt1 = body.slice(c1 + 1, c2).replace(/\s+/g, ' ').trim();
-          const opt2 = body.slice(c2 + 1, c3).replace(/\s+/g, ' ').trim();
-          const opt3 = body.slice(c3 + 1, c4).replace(/\s+/g, ' ').trim();
-          const after4 = body.slice(c4 + 1);
-          const ansSplit = after4.split(/(?=(?:정답|답|해설)\s*[:：])/);
-          const opt4 = (ansSplit[0] || '').split('\n')[0].replace(/\s+/g, ' ').trim();
-          tail = after4.slice(opt4.length);
-          opts = [opt1, opt2, opt3, opt4];
-        } else {
-          const gaMatch = body.match(/([\s\S]+?)\n\s*가\s*[.)]\s*([\s\S]+?)\n\s*나\s*[.)]\s*([\s\S]+?)\n\s*다\s*[.)]\s*([\s\S]+?)\n\s*라\s*[.)]\s*([\s\S]+)/);
-          if (gaMatch) {
-            stem = gaMatch[1].replace(/\s+/g, ' ').trim();
-            const ansSplit = gaMatch[5].split(/(?=(?:정답|답|해설)\s*[:：])/);
-            opts = [
-              gaMatch[2].replace(/\s+/g, ' ').trim(),
-              gaMatch[3].replace(/\s+/g, ' ').trim(),
-              gaMatch[4].replace(/\s+/g, ' ').trim(),
-              (ansSplit[0] || '').split('\n')[0].replace(/\s+/g, ' ').trim()
-            ];
-            tail = gaMatch[5].slice(opts[3].length);
-          }
-        }
-        if (!stem || !opts || opts.some(o => !o)) continue;
+        const parsed = extractFourOptionsFromBody(body);
+        if (!parsed) continue;
+        const { stem, opts, tail } = parsed;
         let answer = 0;
-        const ansMatch = tail.match(/(?:정답|답)\s*[:：]?\s*([①②③④1-4가나다라])/);
+        const ansMatch = tail.match(/(?:【|\[)?\s*(?:정답|답|Answer)\s*(?:】|\])?\s*[:：]?\s*([①②③④1-4가나다라A-Da-d])/i);
         if (ansMatch) {
-          const map = { '①': 0, '1': 0, '가': 0, '②': 1, '2': 1, '나': 1, '③': 2, '3': 2, '다': 2, '④': 3, '4': 3, '라': 3 };
-          if (map[ansMatch[1]] !== undefined) answer = map[ansMatch[1]];
+          const k = ansMatch[1].toUpperCase();
+          const map = { '①': 0, '1': 0, '가': 0, 'A': 0, '②': 1, '2': 1, '나': 1, 'B': 1, '③': 2, '3': 2, '다': 2, 'C': 2, '④': 3, '4': 3, '라': 3, 'D': 3 };
+          if (map[k] !== undefined) answer = map[k];
         }
-        const expMatch = tail.match(/해설\s*[:：]?\s*([\s\S]+)/);
+        const expMatch = tail.match(/(?:【|\[)?\s*해설\s*(?:】|\])?\s*[:：]?\s*([\s\S]+)/);
         const explanation = expMatch ? expMatch[1].replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, ' ').trim() : '';
         results.push({ chapter: defaultChapter, q: stem, options: opts, answer, explanation });
       }
@@ -2323,7 +2336,14 @@ notify pgrst, 'reload schema';</pre>
           }
           document.getElementById('pdf-progress-bar').style.width = '100%';
           document.getElementById('pdf-progress-stats').textContent = `누적 ${pdfBatchJob.totalExtracted}문항`;
-          if (logEl) logEl.textContent = `오프라인 파싱 완료: ${parsed.length}문항 감지`;
+          if (logEl) {
+            if (parsed.length === 0) {
+              const sample = text.replace(/---\s*\[PAGE\s*\d+\]\s*---/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+              logEl.textContent = `오프라인 파싱 0문항 (추출 텍스트 샘플: "${sample}...") → 형식이 특수하면 1. AI Vision OCR을 사용하세요.`;
+            } else {
+              logEl.textContent = `오프라인 파싱 완료: ${parsed.length}문항 감지`;
+            }
+          }
         }
         // MODE B — 10-page auto-cycling AI question generator + dedup + Fisher-Yates shuffle
         else if (pdfConfig.mainCategory === 'MODE_B') {
