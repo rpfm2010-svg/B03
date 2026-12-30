@@ -1150,6 +1150,19 @@ notify pgrst, 'reload schema';</pre>
       ta.remove();
     }
 
+    async function syncHiddenBuiltinsToSupabase() {
+      if (!supabaseConnected || !supabaseClient) return { error: null };
+      try {
+        const { error } = await supabaseClient.from('bigongsam_decks').upsert([{
+          code: '__HIDDEN_BUILTINS__',
+          name: '__SYSTEM_HIDDEN__',
+          book_title: JSON.stringify(hiddenBuiltinCodes),
+          is_builtin: true
+        }], { onConflict: 'code' });
+        return { error };
+      } catch (e) { return { error: e }; }
+    }
+
     async function syncDecksToSupabase(decksArray) {
       if (!supabaseConnected || !supabaseClient || !decksArray.length) return { error: null };
       try {
@@ -1194,6 +1207,7 @@ notify pgrst, 'reload schema';</pre>
       const users = Object.values(usersMap);
       const r1 = await syncDecksToSupabase(decks);
       if (r1?.error) { showToast(`문제집 업로드 오류: ${r1.error.message}`, 'wrong'); return; }
+      await syncHiddenBuiltinsToSupabase();
       const r2 = await syncQuestionsToSupabase(qs);
       if (r2?.error) { showToast(`문항 업로드 오류: ${r2.error.message}`, 'wrong'); return; }
       for (const u of users) {
@@ -1209,34 +1223,53 @@ notify pgrst, 'reload schema';</pre>
         const { data: deckRows, error: deckErr } = await supabaseClient.from('bigongsam_decks').select('*');
         if (deckErr) throw deckErr;
         if (Array.isArray(deckRows)) {
-          const existing = new Set(customWorkbooks.map(w => w.code));
+          const hiddenRow = deckRows.find(r => r.code === '__HIDDEN_BUILTINS__');
+          if (hiddenRow && hiddenRow.book_title) {
+            try {
+              const parsedHidden = JSON.parse(hiddenRow.book_title);
+              if (Array.isArray(parsedHidden)) {
+                hiddenBuiltinCodes = parsedHidden;
+                saveHiddenBuiltinsLocal();
+              }
+            } catch (e) {}
+          }
+          // Reconcile customWorkbooks with cloud truth so deletions & renames sync across devices
+          const remoteCustom = [];
           deckRows.forEach(r => {
-            if (!BUILTIN_WORKBOOKS[r.code] && !existing.has(r.code)) {
-              customWorkbooks.push({ code: r.code, name: r.name, bookTitle: r.book_title || '클라우드 문제집', shortBook: r.name, spineColor: r.spine_color || '#E86A33', badgeBg: r.badge_bg || '#FDF0E9', badgeText: r.badge_text || '#C8521E', isBuiltin: false });
-              existing.add(r.code);
-            }
+            if (r.code === '__HIDDEN_BUILTINS__' || BUILTIN_WORKBOOKS[r.code]) return;
+            remoteCustom.push({
+              code: r.code, name: r.name, bookTitle: r.book_title || '클라우드 문제집',
+              shortBook: r.name, spineColor: r.spine_color || '#B85D3B',
+              badgeBg: r.badge_bg || '#F5ECE7', badgeText: r.badge_text || '#8F4328', isBuiltin: false
+            });
           });
+          customWorkbooks = remoteCustom;
           saveCustomWorkbooksLocal();
+          const activeCodes = new Set(getAllWorkbookList().map(w => w.code));
+          quizConfig.subjects = quizConfig.subjects.filter(c => activeCodes.has(c));
+          remoteCustom.forEach(w => { if (!quizConfig.subjects.includes(w.code)) quizConfig.subjects.push(w.code); });
         }
-        // Paginate bigongsam_questions (1000 rows per page) so 1000+ bank loads completely
+        // Paginate bigongsam_questions (1000 rows per page) and reconcile with cloud truth
         const builtinIds = new Set(BUILTIN_QUESTIONS.map(q => q.id));
-        const localIds = new Set(customQuestions.map(q => q.id));
+        const prevLocalIds = new Set(customQuestions.map(q => q.id));
         const pageSize = 1000;
         let from = 0;
         let added = 0;
+        const remoteQuestions = [];
         while (true) {
           const { data: qRows, error: qErr } = await supabaseClient.from('bigongsam_questions').select('*').order('created_at', { ascending: true }).range(from, from + pageSize - 1);
           if (qErr) throw qErr;
           if (!Array.isArray(qRows) || qRows.length === 0) break;
           qRows.forEach(r => {
-            if (!builtinIds.has(r.id) && !localIds.has(r.id) && Array.isArray(r.options)) {
-              customQuestions.push({ id: r.id, subject: r.subject, bookTitle: r.book_title || '', chapter: r.chapter || '', q: r.q, options: r.options, answer: Number(r.answer) || 0, explanation: r.explanation || '' });
-              localIds.add(r.id); added++;
+            if (!builtinIds.has(r.id) && Array.isArray(r.options)) {
+              if (!prevLocalIds.has(r.id)) added++;
+              remoteQuestions.push({ id: r.id, subject: r.subject, bookTitle: r.book_title || '', chapter: r.chapter || '', q: r.q, options: r.options, answer: Number(r.answer) || 0, explanation: r.explanation || '' });
             }
           });
           if (qRows.length < pageSize) break;
           from += pageSize;
         }
+        customQuestions = remoteQuestions;
         saveCustomQuestionsLocal();
 
         // Pull & merge user progress profiles
@@ -1381,6 +1414,7 @@ notify pgrst, 'reload schema';</pre>
           try {
             await supabaseClient.from('bigongsam_questions').delete().eq('subject', wbCode);
             await supabaseClient.from('bigongsam_decks').delete().eq('code', wbCode);
+            if (BUILTIN_WORKBOOKS[wbCode]) await syncHiddenBuiltinsToSupabase();
           } catch (e) {}
         }
         const filterEl = document.getElementById('manage-q-filter');
@@ -1394,9 +1428,10 @@ notify pgrst, 'reload schema';</pre>
       });
     }
 
-    function restoreBuiltinWorkbooks() {
+    async function restoreBuiltinWorkbooks() {
       hiddenBuiltinCodes = [];
       saveHiddenBuiltinsLocal();
+      await syncHiddenBuiltinsToSupabase();
       Object.keys(BUILTIN_WORKBOOKS).forEach(c => { if (!quizConfig.subjects.includes(c)) quizConfig.subjects.push(c); });
       populateAllWorkbookSelects();
       updateHeaderAndBadges();
