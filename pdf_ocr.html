@@ -391,9 +391,12 @@
             <span id="quiz-mode-pill" class="text-xs font-medium px-2.5 py-1 rounded-full bg-paper-soft text-paper-muted border border-paper-border">즉시 채점</span>
             <span id="quiz-progress-text" class="text-sm font-semibold text-paper-ink">1 / 10</span>
           </div>
-          <button type="button" onclick="toggleManualWrongBookmark()" id="quiz-bookmark-btn" class="min-h-[38px] px-3 py-1.5 rounded-xl border border-paper-border text-xs font-bold btn-tactile">
-            <span id="quiz-bookmark-label">나중에 다시 보기</span>
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="excludeCurrentQuizQuestion()" id="quiz-exclude-btn" title="OCR 오류·차트 누락 문항을 출제에서 배제" class="min-h-[38px] px-3 py-1.5 rounded-xl border border-paper-wrong/35 bg-paper-wrongTint/70 hover:bg-paper-wrong hover:text-white text-paper-wrong text-xs font-semibold transition-colors btn-tactile">문제 오류·배제</button>
+            <button type="button" onclick="toggleManualWrongBookmark()" id="quiz-bookmark-btn" class="min-h-[38px] px-3 py-1.5 rounded-xl border border-paper-border text-xs font-semibold btn-tactile">
+              <span id="quiz-bookmark-label">나중에 다시 보기</span>
+            </button>
+          </div>
         </div>
         <div class="w-full h-1.5 bg-paper-soft rounded-full overflow-hidden">
           <div id="quiz-progress-bar" class="h-full bg-paper-accent transition-all duration-200" style="width: 10%"></div>
@@ -798,6 +801,24 @@ notify pgrst, 'reload schema';</pre>
           <div id="custom-workbooks-manage-list" class="space-y-2.5"></div>
         </div>
 
+        <div class="bg-paper-surface border border-paper-border rounded-2xl p-5 sm:p-6 shadow-paper space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h3 class="text-lg font-bold text-paper-ink">배제된 문항 관리</h3>
+              <span id="excluded-q-count-pill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-paper-wrongTint text-paper-wrong">0문항</span>
+            </div>
+            <button type="button" id="btn-restore-all-excluded" onclick="restoreAllExcludedQuestions()" class="hidden min-h-[36px] px-3 py-1.5 rounded-xl border border-paper-border bg-paper-soft text-paper-ink text-xs font-semibold btn-tactile">전체 복원</button>
+          </div>
+          <p class="text-xs text-paper-muted">OCR 오류나 차트·사진이 없는 문항을 DB에서 지우지 않고 랜덤 출제에서만 제외합니다. 언제든 복원할 수 있습니다.</p>
+          <details id="excluded-q-details" class="rounded-xl bg-paper-bg border border-paper-border overflow-hidden">
+            <summary class="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-paper-ink flex items-center justify-between">
+              <span>배제된 문항 목록 보기</span>
+              <span id="excluded-q-summary-count" class="text-xs text-paper-muted">0개</span>
+            </summary>
+            <div id="excluded-questions-list" class="p-3 pt-1 space-y-2 border-t border-paper-border/70 max-h-96 overflow-y-auto"></div>
+          </details>
+        </div>
+
         <div class="bg-paper-soft/70 border border-paper-border rounded-2xl p-4 flex items-center justify-between gap-3">
           <div>
             <h4 class="text-xs font-semibold text-paper-ink">현재 프로필 풀이 이력·오답노트 초기화</h4>
@@ -1034,17 +1055,20 @@ notify pgrst, 'reload schema';</pre>
       return a.localeCompare(b, 'ko', { numeric: true });
     }
 
-    // ---------- Chapter scope (단원 골라 풀기) ----------
+    // ---------- Chapter scope (단원 골라 풀기) & Excluded questions (문제 오류·배제) ----------
     const STORAGE_EXCLUDED_CH_KEY = 'bigongsam_excluded_chapters_v4';
+    const STORAGE_EXCLUDED_Q_KEY  = 'bigongsam_excluded_q_v4';
     let excludedChapters = new Set();
+    let excludedQuestionIds = new Set();
     function chapterKey(subject, chapter) { return `${subject}||${chapter || CHAPTER_UNCLASSIFIED}`; }
-    function isQuestionInScope(q) { return !excludedChapters.has(chapterKey(q.subject, q.chapter)); }
+    function isQuestionInScope(q) { return !excludedQuestionIds.has(q.id) && !excludedChapters.has(chapterKey(q.subject, q.chapter)); }
     function saveExcludedChapters() { try { localStorage.setItem(STORAGE_EXCLUDED_CH_KEY, JSON.stringify([...excludedChapters])); } catch (e) {} }
+    function saveExcludedQuestionsLocal() { try { localStorage.setItem(STORAGE_EXCLUDED_Q_KEY, JSON.stringify([...excludedQuestionIds])); } catch (e) {} }
 
     function getChapterCounts(subjectCode, allQs) {
       const counts = new Map();
       (allQs || getAllQuestions()).forEach(q => {
-        if (q.subject !== subjectCode) return;
+        if (q.subject !== subjectCode || excludedQuestionIds.has(q.id)) return;
         const c = q.chapter || CHAPTER_UNCLASSIFIED;
         counts.set(c, (counts.get(c) || 0) + 1);
       });
@@ -1175,6 +1199,7 @@ notify pgrst, 'reload schema';</pre>
       try { hiddenBuiltinCodes = JSON.parse(localStorage.getItem(STORAGE_HIDDEN_BUILTIN_KEY) || '[]'); } catch (e) { hiddenBuiltinCodes = []; }
       try { customQuestions = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_Q_KEY) || '[]').map(normalizeQuestionRecord); } catch (e) { customQuestions = []; }
       try { excludedChapters = new Set(JSON.parse(localStorage.getItem(STORAGE_EXCLUDED_CH_KEY) || '[]')); } catch (e) { excludedChapters = new Set(); }
+      try { excludedQuestionIds = new Set(JSON.parse(localStorage.getItem(STORAGE_EXCLUDED_Q_KEY) || '[]')); } catch (e) { excludedQuestionIds = new Set(); }
       try { pdfChunkHistory = JSON.parse(localStorage.getItem(STORAGE_PDF_CHUNKS_KEY) || '{}'); } catch (e) { pdfChunkHistory = {}; }
       try {
         const savedKey = localStorage.getItem(STORAGE_GEMINI_KEY) || '';
@@ -1309,6 +1334,19 @@ notify pgrst, 'reload schema';</pre>
       ta.remove();
     }
 
+    async function syncExcludedQuestionsToSupabase() {
+      if (!supabaseConnected || !supabaseClient) return { error: null };
+      try {
+        const { error } = await supabaseClient.from('bigongsam_decks').upsert([{
+          code: '__EXCLUDED_QUESTIONS__',
+          name: '__SYSTEM_EXCLUDED__',
+          book_title: JSON.stringify([...excludedQuestionIds]),
+          is_builtin: true
+        }], { onConflict: 'code' });
+        return { error };
+      } catch (e) { return { error: e }; }
+    }
+
     async function syncHiddenBuiltinsToSupabase() {
       if (!supabaseConnected || !supabaseClient) return { error: null };
       try {
@@ -1399,6 +1437,7 @@ notify pgrst, 'reload schema';</pre>
       const r1 = await syncDecksToSupabase(decks);
       if (r1?.error) { showToast(`문제집 업로드 오류: ${r1.error.message}`, 'wrong'); return; }
       await syncHiddenBuiltinsToSupabase();
+      await syncExcludedQuestionsToSupabase();
       const r2 = await syncQuestionsToSupabase(qs);
       if (r2?.error) { showToast(`문항 업로드 오류: ${r2.error.message}`, 'wrong'); return; }
       for (const u of users) {
@@ -1424,10 +1463,20 @@ notify pgrst, 'reload schema';</pre>
               }
             } catch (e) {}
           }
+          const excludedRow = deckRows.find(r => r.code === '__EXCLUDED_QUESTIONS__');
+          if (excludedRow && excludedRow.book_title) {
+            try {
+              const parsedEx = JSON.parse(excludedRow.book_title);
+              if (Array.isArray(parsedEx)) {
+                excludedQuestionIds = new Set(parsedEx);
+                saveExcludedQuestionsLocal();
+              }
+            } catch (e) {}
+          }
           // Reconcile customWorkbooks with cloud truth so deletions & renames sync across devices
           const remoteCustom = [];
           deckRows.forEach(r => {
-            if (r.code === '__HIDDEN_BUILTINS__' || BUILTIN_WORKBOOKS[r.code]) return;
+            if (r.code === '__HIDDEN_BUILTINS__' || r.code === '__EXCLUDED_QUESTIONS__' || BUILTIN_WORKBOOKS[r.code]) return;
             remoteCustom.push({
               code: r.code, name: r.name, bookTitle: r.book_title || '클라우드 문제집',
               shortBook: r.name, spineColor: r.spine_color || '#B85D3B',
@@ -1623,6 +1672,7 @@ notify pgrst, 'reload schema';</pre>
       hiddenBuiltinCodes = [];
       saveHiddenBuiltinsLocal();
       await syncHiddenBuiltinsToSupabase();
+      await syncExcludedQuestionsToSupabase();
       Object.keys(BUILTIN_WORKBOOKS).forEach(c => { if (!quizConfig.subjects.includes(c)) quizConfig.subjects.push(c); });
       populateAllWorkbookSelects();
       updateHeaderAndBadges();
@@ -1936,6 +1986,53 @@ notify pgrst, 'reload schema';</pre>
       u.memos = u.memos || {}; u.memos[q.id] = document.getElementById('quiz-memo-input').value.trim();
       saveUsersLocal(); syncUserProgressToSupabase(u); showToast('메모 저장됨', 'success');
     }
+    function excludeQuestionById(qId, notify = true) {
+      if (!qId) return;
+      excludedQuestionIds.add(qId);
+      saveExcludedQuestionsLocal();
+      const u = getCurrentUser();
+      if (u && u.wrongNotes && u.wrongNotes[qId]) {
+        delete u.wrongNotes[qId];
+        saveUsersLocal();
+        syncUserProgressToSupabase(u);
+      }
+      syncExcludedQuestionsToSupabase();
+      updateHeaderAndBadges();
+      if (notify) showToast('출제에서 배제했습니다. (DB·공유·관리에서 복원 가능)', 'info');
+    }
+
+    function excludeCurrentQuizQuestion() {
+      const q = quizSession.questions[quizSession.index];
+      if (!q) return;
+      excludeQuestionById(q.id, true);
+      if (quizSession.index < quizSession.questions.length - 1) {
+        quizSession.index++;
+        renderActiveQuizQuestion();
+      } else {
+        finishQuizSession();
+      }
+    }
+
+    function restoreExcludedQuestion(qId) {
+      excludedQuestionIds.delete(qId);
+      saveExcludedQuestionsLocal();
+      syncExcludedQuestionsToSupabase();
+      renderShareManageView();
+      if (currentTab === 'home') renderHomeView();
+      showToast('문항 배제를 해제했습니다.', 'success');
+    }
+
+    function restoreAllExcludedQuestions() {
+      if (!excludedQuestionIds.size) return;
+      openConfirmModal('배제된 문항 전체 복원', `배제된 ${excludedQuestionIds.size}개 문항을 모두 다시 출제 풀에 포함할까요?`, () => {
+        excludedQuestionIds.clear();
+        saveExcludedQuestionsLocal();
+        syncExcludedQuestionsToSupabase();
+        renderShareManageView();
+        showToast('모든 배제 문항을 복원했습니다.', 'success');
+      });
+    }
+
     function toggleManualWrongBookmark() {
       const u = getCurrentUser(); const q = quizSession.questions[quizSession.index];
       if (!u || !q) return;
@@ -1971,7 +2068,7 @@ notify pgrst, 'reload schema';</pre>
       const qMap = new Map(getAllQuestions().map(q => [q.id, q]));
       const kw = (document.getElementById('wrong-search-input')?.value || '').trim().toLowerCase();
       const sortBy = document.getElementById('wrong-sort-select')?.value || 'recent';
-      let items = Object.keys(u.wrongNotes || {}).map(id => ({ q: qMap.get(id), info: u.wrongNotes[id], memo: (u.memos && u.memos[id]) || '' })).filter(x => x.q);
+      let items = Object.keys(u.wrongNotes || {}).filter(id => !excludedQuestionIds.has(id)).map(id => ({ q: qMap.get(id), info: u.wrongNotes[id], memo: (u.memos && u.memos[id]) || '' })).filter(x => x.q);
       if (wrongFilterSubject !== 'ALL') items = items.filter(x => x.q.subject === wrongFilterSubject);
       if (kw) {
         items = items.filter(x =>
@@ -1990,11 +2087,11 @@ notify pgrst, 'reload schema';</pre>
       document.getElementById('wrong-subject-chips').innerHTML = chips.map(c => `<button type="button" onclick="wrongFilterSubject='${c.code}'; renderWrongNoteView();" class="min-h-[34px] px-3 py-1 rounded-xl border text-xs font-bold ${wrongFilterSubject === c.code ? 'bg-paper-accent text-white border-paper-accent' : 'bg-paper-bg border-paper-border'}">${escapeHtml(c.label)}</button>`).join('');
       document.getElementById('wrong-cards-container').innerHTML = items.length ? items.map(({ q, info, memo }) => {
         const meta = getWorkbookMeta(q.subject);
-        return `<article class="bg-paper-surface border border-paper-border rounded-2xl p-5 shadow-paper space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><div class="flex items-center gap-1.5"><span class="text-xs font-semibold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.name)}</span><span class="text-xs font-semibold text-paper-wrong">오답 ${info.wrongCount || 1}회</span></div><button type="button" onclick="graduateWrongQuestion('${q.id}')" class="px-3 py-1 rounded-xl bg-paper-correctTint text-paper-correct text-xs font-semibold btn-tactile">졸업</button></div><h3 class="text-base font-bold">${escapeHtml(q.q)}</h3><p class="text-xs text-paper-correct font-bold">정답: ${CIRCLED_NUMS[q.answer]} ${escapeHtml(q.options[q.answer])}</p>${q.explanation ? `<p class="text-xs text-paper-muted leading-relaxed">${escapeHtml(q.explanation)}</p>` : ''}${memo ? `<p class="text-xs bg-paper-bg border border-paper-border rounded-lg px-3 py-2 text-paper-ink">${escapeHtml(memo)}</p>` : ''}</article>`;
+        return `<article class="bg-paper-surface border border-paper-border rounded-2xl p-5 shadow-paper space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><div class="flex items-center gap-1.5"><span class="text-xs font-semibold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.name)}</span><span class="text-xs font-semibold text-paper-wrong">오답 ${info.wrongCount || 1}회</span></div><div class="flex items-center gap-1.5"><button type="button" onclick="excludeQuestionById('${q.id}', true); renderWrongNoteView();" class="px-2.5 py-1 rounded-xl bg-paper-wrongTint text-paper-wrong text-xs font-semibold btn-tactile">오류·배제</button><button type="button" onclick="graduateWrongQuestion('${q.id}')" class="px-3 py-1 rounded-xl bg-paper-correctTint text-paper-correct text-xs font-semibold btn-tactile">졸업</button></div></div><h3 class="text-base font-bold">${escapeHtml(q.q)}</h3><p class="text-xs text-paper-correct font-bold">정답: ${CIRCLED_NUMS[q.answer]} ${escapeHtml(q.options[q.answer])}</p>${q.explanation ? `<p class="text-xs text-paper-muted leading-relaxed">${escapeHtml(q.explanation)}</p>` : ''}${memo ? `<p class="text-xs bg-paper-bg border border-paper-border rounded-lg px-3 py-2 text-paper-ink">${escapeHtml(memo)}</p>` : ''}</article>`;
       }).join('') : '<div class="bg-paper-surface border border-paper-border rounded-2xl p-8 text-center text-sm text-paper-muted">보관된 오답이 없습니다.</div>';
     }
     function graduateWrongQuestion(qId) { const u = getCurrentUser(); if (!u) return; delete u.wrongNotes[qId]; saveUsersLocal(); syncUserProgressToSupabase(u); updateHeaderAndBadges(); renderWrongNoteView(); }
-    function startWrongNoteQuiz() { const u = getCurrentUser(); const qMap = new Map(getAllQuestions().map(q => [q.id, q])); const list = Object.keys(u?.wrongNotes || {}).map(id => qMap.get(id)).filter(Boolean); startQuizWithPool({ explicitQuestions: shuffleArray(list), mode: 'IMMEDIATE' }); }
+    function startWrongNoteQuiz() { const u = getCurrentUser(); const qMap = new Map(getAllQuestions().map(q => [q.id, q])); const list = Object.keys(u?.wrongNotes || {}).filter(id => !excludedQuestionIds.has(id)).map(id => qMap.get(id)).filter(Boolean); startQuizWithPool({ explicitQuestions: shuffleArray(list), mode: 'IMMEDIATE' }); }
 
     function getPdfChunkInfo() {
       if (!loadedPdfDoc) return null;
@@ -3061,6 +3158,39 @@ notify pgrst, 'reload schema';</pre>
       document.getElementById('share-workbooks-checklist').innerHTML = allWbs.map(wb => `<label class="cursor-pointer rounded-xl border p-3 flex items-center gap-2 bg-paper-surface"><input type="checkbox" ${selectedShareWorkbookCodes.has(wb.code) ? 'checked' : ''} onchange="if(this.checked) selectedShareWorkbookCodes.add('${wb.code}'); else selectedShareWorkbookCodes.delete('${wb.code}');" /><span class="text-xs font-semibold">${escapeHtml(wb.name)} (${getSubjectQuestionCount(wb.code)})</span></label>`).join('');
       const restoreBtn = hiddenBuiltinCodes.length ? `<button type="button" onclick="restoreBuiltinWorkbooks()" class="w-full mt-2 min-h-[38px] rounded-xl border border-paper-border bg-paper-soft text-xs font-bold text-paper-ink btn-tactile">삭제한 기본 문제집 복원 (${hiddenBuiltinCodes.length}개)</button>` : '';
       document.getElementById('custom-workbooks-manage-list').innerHTML = (allWbs.length ? allWbs.map(wb => `<div class="rounded-xl bg-paper-bg border border-paper-border p-3.5 flex justify-between items-center"><div class="flex items-center gap-2"><span class="text-sm font-semibold">${escapeHtml(wb.name)}</span><span class="text-xs text-paper-muted">${getSubjectQuestionCount(wb.code)}문항</span></div><div class="flex gap-1.5">${!wb.isBuiltin ? `<button type="button" onclick="openEditWorkbookModal('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-surface border text-xs font-bold">수정</button>` : ''}<button type="button" onclick="deleteCustomWorkbook('${wb.code}')" class="px-2.5 py-1.5 rounded-lg bg-paper-wrongTint text-paper-wrong text-xs font-bold">삭제</button></div></div>`).join('') : '<div class="text-xs text-paper-muted p-3">등록된 문제집이 없습니다.</div>') + restoreBtn;
+      renderExcludedQuestionsList();
+    }
+
+    function renderExcludedQuestionsList() {
+      const qMap = new Map(getAllQuestions().map(q => [q.id, q]));
+      const list = [...excludedQuestionIds].map(id => qMap.get(id)).filter(Boolean);
+      const pill = document.getElementById('excluded-q-count-pill');
+      const sum = document.getElementById('excluded-q-summary-count');
+      const allBtn = document.getElementById('btn-restore-all-excluded');
+      const box = document.getElementById('excluded-questions-list');
+      if (pill) pill.textContent = `${list.length}문항`;
+      if (sum) sum.textContent = `${list.length}개`;
+      if (allBtn) allBtn.classList.toggle('hidden', list.length === 0);
+      if (!box) return;
+      if (!list.length) {
+        box.innerHTML = '<div class="text-xs text-paper-muted p-4 text-center">배제된 문항이 없습니다.</div>';
+        return;
+      }
+      box.innerHTML = list.map(q => {
+        const meta = getWorkbookMeta(q.subject);
+        return `<div class="rounded-xl bg-paper-surface border border-paper-border p-3 space-y-1">
+          <div class="flex items-start justify-between gap-2">
+            <div class="space-y-0.5 min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-md" style="background:${meta.badgeBg}; color:${meta.badgeText}">${escapeHtml(meta.name)}</span>
+                <span class="text-xs text-paper-muted">${escapeHtml(q.chapter || '미분류')}</span>
+              </div>
+              <p class="text-xs font-semibold text-paper-ink leading-snug">${escapeHtml(q.q)}</p>
+            </div>
+            <button type="button" onclick="restoreExcludedQuestion('${q.id}')" class="px-2.5 py-1 rounded-lg bg-paper-correctTint text-paper-correct text-xs font-semibold shrink-0 btn-tactile">복원</button>
+          </div>
+        </div>`;
+      }).join('');
     }
 
     async function shareSelectedWorkbooks(useWebShare) {
