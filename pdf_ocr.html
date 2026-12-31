@@ -425,6 +425,17 @@
               <span class="block text-xs font-semibold text-paper-ink mb-1.5">문제집 해설</span>
               <p id="quiz-exp-body" class="text-sm text-paper-ink leading-relaxed"></p>
             </div>
+            <div id="quiz-ai-exp-box" class="rounded-xl bg-paper-surface border border-paper-accent/35 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-paper-accent">AI 해설 · 참고 출처 (FAA AIM · K-AIM · FAR · 항공안전법 · 블로그)</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="btn-gen-ai-exp" onclick="fetchAiExplanationForCurrent(true)" class="px-2.5 py-1 rounded-lg bg-paper-accent hover:bg-paper-accentHover text-white text-xs font-semibold btn-tactile">AI 해설 보기</button>
+                  <a id="quiz-google-search-link" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-paper-soft hover:bg-paper-border/60 border border-paper-border text-paper-ink text-xs font-semibold">Google 검색 →</a>
+                </div>
+              </div>
+              <div id="quiz-ai-exp-body" class="text-sm text-paper-ink leading-relaxed whitespace-pre-line"></div>
+              <div id="quiz-ai-exp-links" class="hidden pt-2 border-t border-paper-border/70 space-y-1.5"></div>
+            </div>
             <div class="rounded-xl bg-paper-soft/70 border border-paper-border p-4">
               <div class="flex items-center justify-between mb-2">
                 <label for="quiz-memo-input" class="text-xs font-semibold text-paper-ink">내 개인 해설 메모</label>
@@ -1058,8 +1069,12 @@ notify pgrst, 'reload schema';</pre>
     // ---------- Chapter scope (단원 골라 풀기) & Excluded questions (문제 오류·배제) ----------
     const STORAGE_EXCLUDED_CH_KEY = 'bigongsam_excluded_chapters_v4';
     const STORAGE_EXCLUDED_Q_KEY  = 'bigongsam_excluded_q_v4';
+    const STORAGE_AI_EXP_KEY      = 'bigongsam_ai_exp_v4';
     let excludedChapters = new Set();
     let excludedQuestionIds = new Set();
+    let aiExpCache = {};
+    const aiExpInflight = new Map();
+    function saveAiExpCacheLocal() { try { localStorage.setItem(STORAGE_AI_EXP_KEY, JSON.stringify(aiExpCache)); } catch (e) {} }
     function chapterKey(subject, chapter) { return `${subject}||${chapter || CHAPTER_UNCLASSIFIED}`; }
     function isQuestionInScope(q) { return !excludedQuestionIds.has(q.id) && !excludedChapters.has(chapterKey(q.subject, q.chapter)); }
     function saveExcludedChapters() { try { localStorage.setItem(STORAGE_EXCLUDED_CH_KEY, JSON.stringify([...excludedChapters])); } catch (e) {} }
@@ -1200,6 +1215,7 @@ notify pgrst, 'reload schema';</pre>
       try { customQuestions = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_Q_KEY) || '[]').map(normalizeQuestionRecord); } catch (e) { customQuestions = []; }
       try { excludedChapters = new Set(JSON.parse(localStorage.getItem(STORAGE_EXCLUDED_CH_KEY) || '[]')); } catch (e) { excludedChapters = new Set(); }
       try { excludedQuestionIds = new Set(JSON.parse(localStorage.getItem(STORAGE_EXCLUDED_Q_KEY) || '[]')); } catch (e) { excludedQuestionIds = new Set(); }
+      try { aiExpCache = JSON.parse(localStorage.getItem(STORAGE_AI_EXP_KEY) || '{}'); } catch (e) { aiExpCache = {}; }
       try { pdfChunkHistory = JSON.parse(localStorage.getItem(STORAGE_PDF_CHUNKS_KEY) || '{}'); } catch (e) { pdfChunkHistory = {}; }
       try {
         const savedKey = localStorage.getItem(STORAGE_GEMINI_KEY) || '';
@@ -1938,11 +1954,195 @@ notify pgrst, 'reload schema';</pre>
         expBox.classList.remove('hidden');
         document.getElementById('quiz-correct-num-badge').textContent = `정답 ${CIRCLED_NUMS[q.answer]}`;
         document.getElementById('quiz-feedback-title').textContent = picked === q.answer ? '정답입니다!' : '오답 · 오답노트 자동 기록됨';
-        document.getElementById('quiz-exp-body').textContent = q.explanation || `정답은 ${CIRCLED_NUMS[q.answer]} 입니다.`;
+        const rawExp = String(q.explanation || '');
+        const cleanBookExp = rawExp.split('\n[AI 해설]')[0].trim();
+        document.getElementById('quiz-exp-body').textContent = cleanBookExp || `정답은 ${CIRCLED_NUMS[q.answer]} 입니다.`;
         document.getElementById('quiz-memo-input').value = (u.memos && u.memos[q.id]) || '';
-      } else expBox.classList.add('hidden');
+        renderAiExplanationUI(q);
+      } else {
+        expBox.classList.add('hidden');
+        // Silently prefetch AI explanation + Google links while user reads the question (zero delay on reveal)
+        prefetchAiExplanation(q);
+      }
       document.getElementById('btn-quiz-prev').disabled = quizSession.index === 0;
       document.getElementById('btn-quiz-next').textContent = curr === total ? '결과 요약 보기 ✓' : '다음 문제 →';
+    }
+
+    function parseCachedAiFromQuestion(q) {
+      if (aiExpCache[q.id] && aiExpCache[q.id].summary) return aiExpCache[q.id];
+      const raw = String(q.explanation || '');
+      const idx = raw.indexOf('[AI 해설]');
+      if (idx < 0) return null;
+      const aiPart = raw.slice(idx + '[AI 해설]'.length).trim();
+      const [summaryPart, linksPart] = aiPart.split('\n[참고 링크]\n');
+      const links = [];
+      if (linksPart) {
+        linksPart.split('\n').forEach(line => {
+          const m = line.match(/^-\s*(.+?)\s*\|\s*(https?:\/\/\S+)/);
+          if (m) links.push({ title: m[1].trim(), url: m[2].trim() });
+        });
+      }
+      return { summary: (summaryPart || '').trim(), links };
+    }
+
+    function renderAiExplanationUI(q) {
+      const bodyEl = document.getElementById('quiz-ai-exp-body');
+      const linksEl = document.getElementById('quiz-ai-exp-links');
+      const btnEl = document.getElementById('btn-gen-ai-exp');
+      const gLink = document.getElementById('quiz-google-search-link');
+      if (!bodyEl || !linksEl || !btnEl) return;
+      if (gLink) {
+        const query = `${q.q} ${q.options[q.answer] || ''} 항공 해설`;
+        gLink.href = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+      }
+      const cached = parseCachedAiFromQuestion(q);
+      if (cached && cached.summary) {
+        bodyEl.textContent = cached.summary;
+        btnEl.textContent = '다시 생성';
+        btnEl.disabled = false;
+        if (Array.isArray(cached.links) && cached.links.length) {
+          linksEl.classList.remove('hidden');
+          linksEl.innerHTML = `<div class="text-xs font-semibold text-paper-muted mb-1">참고 출처 (${cached.links.length})</div>` + cached.links.map(l => {
+            let host = '';
+            try { host = new URL(l.url).hostname.replace(/^www\./, ''); } catch (e) {}
+            return `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" class="block px-3 py-2 rounded-lg bg-paper-bg hover:bg-paper-accentTint border border-paper-border text-xs transition-colors"><div class="font-semibold text-paper-ink truncate">${escapeHtml(l.title || host || l.url)}</div><div class="text-paper-muted truncate">${escapeHtml(host || l.url)}</div></a>`;
+          }).join('');
+        } else {
+          linksEl.classList.add('hidden');
+          linksEl.innerHTML = '';
+        }
+        return;
+      }
+      if (aiExpInflight.has(q.id)) {
+        bodyEl.textContent = '구글 검색 기반 AI 해설을 정리하는 중입니다...';
+        linksEl.classList.add('hidden');
+        btnEl.textContent = '생성 중...';
+        btnEl.disabled = true;
+        return;
+      }
+      const hasKey = Boolean((localStorage.getItem(STORAGE_GEMINI_KEY) || '').trim());
+      bodyEl.textContent = hasKey
+        ? '위 [AI 해설 보기] 버튼을 누르면 관련 규정(FAA AIM, K-AIM, FAR, 항공안전법)과 웹·블로그 출처를 요약해 드립니다.'
+        : 'PDF 학습 탭에 Gemini API 키를 저장하면 AI 해설과 출처 링크가 자동 표시됩니다. (오른쪽 Google 검색 버튼은 키 없이 바로 이용 가능)';
+      linksEl.classList.add('hidden');
+      btnEl.textContent = 'AI 해설 보기';
+      btnEl.disabled = false;
+    }
+
+    async function callGeminiGroundedExplanation(q) {
+      const apiKey = (localStorage.getItem(STORAGE_GEMINI_KEY) || '').trim();
+      if (!apiKey) throw new Error('Gemini API 키가 없습니다. PDF 학습 탭에서 키를 저장해 주세요.');
+      const allModels = await resolveWorkingGeminiModels(apiKey);
+      const tryModels = cachedWorkingGeminiModel
+        ? [cachedWorkingGeminiModel, ...allModels.filter(m => m !== cachedWorkingGeminiModel)]
+        : [...allModels];
+      const optsText = (q.options || []).map((o, i) => `${CIRCLED_NUMS[i]} ${o}`).join('\n');
+      const prompt = `항공종사자 학과시험 문제에 대한 간결하고 정확한 해설을 한국어로 작성하세요.\n\n[문제]\n${q.q}\n\n[보기]\n${optsText}\n\n[정답]\n${CIRCLED_NUMS[q.answer]} ${q.options[q.answer] || ''}\n\n[작성 규칙]\n1. 정답인 이유를 핵심 원리·수치 중심으로 3~5줄 이내로 명확히 요약하세요.\n2. 관련 근거 규정이나 매뉴얼(FAA AIM, 한국 항공정보매뉴얼 K-AIM, FAR 14 CFR, 대한민국 항공안전법·시행규칙, ICAO 등)이 있으면 조항/항목을 함께 밝히세요.\n3. 헷갈리기 쉬운 오답 보기가 있다면 1줄로 짚어주세요.\n4. 마크다운 기호(#, **, *) 없이 깔끔한 평문으로 작성하세요.`;
+
+      let lastErr = null;
+      for (const model of tryModels) {
+        for (const useSearch of [true, false]) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const payload = {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2 }
+          };
+          if (useSearch) payload.tools = [{ google_search: {} }];
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 30000);
+          try {
+            const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal });
+            clearTimeout(timer);
+            if (res.ok) {
+              cachedWorkingGeminiModel = model;
+              const json = await res.json();
+              const cand = json?.candidates?.[0] || {};
+              const summary = (cand?.content?.parts || []).map(p => p.text || '').join('').trim();
+              const chunks = cand?.groundingMetadata?.groundingChunks || [];
+              const seenUrl = new Set();
+              const links = [];
+              chunks.forEach(ch => {
+                const uri = ch?.web?.uri;
+                const title = ch?.web?.title;
+                if (uri && !seenUrl.has(uri)) {
+                  seenUrl.add(uri);
+                  links.push({ title: title || uri, url: uri });
+                }
+              });
+              if (summary) return { summary, links };
+            }
+            lastErr = new Error(`Gemini HTTP ${res.status} (${model})`);
+            if (res.status === 404) { deadGeminiModels.add(model); break; }
+            if (res.status === 400 && useSearch) continue; // Retry same model without google_search if unsupported
+            if (res.status === 503 || res.status === 429) break;
+          } catch (e) {
+            clearTimeout(timer);
+            lastErr = e;
+            break;
+          }
+        }
+      }
+      throw lastErr || new Error('AI 해설 생성에 실패했습니다.');
+    }
+
+    async function runAiExplanationJob(q, forceRefresh = false) {
+      if (!q) return null;
+      if (!forceRefresh) {
+        const existing = parseCachedAiFromQuestion(q);
+        if (existing && existing.summary) return existing;
+      }
+      if (aiExpInflight.has(q.id)) return await aiExpInflight.get(q.id);
+      const job = (async () => {
+        const res = await callGeminiGroundedExplanation(q);
+        aiExpCache[q.id] = { summary: res.summary, links: res.links, updatedAt: new Date().toISOString() };
+        saveAiExpCacheLocal();
+        // Persist into customQuestions & Supabase so all devices get 0ms cached explanation
+        const cqIdx = customQuestions.findIndex(item => item.id === q.id);
+        if (cqIdx >= 0) {
+          const baseBookExp = String(customQuestions[cqIdx].explanation || '').split('\n[AI 해설]')[0].trim();
+          const linkLines = (res.links || []).slice(0, 6).map(l => `- ${l.title} | ${l.url}`).join('\n');
+          const combined = (baseBookExp ? baseBookExp + '\n\n' : '') + `[AI 해설]\n${res.summary}` + (linkLines ? `\n[참고 링크]\n${linkLines}` : '');
+          customQuestions[cqIdx].explanation = combined;
+          q.explanation = combined;
+          saveCustomQuestionsLocal();
+          syncQuestionsToSupabase([customQuestions[cqIdx]]);
+        }
+        return aiExpCache[q.id];
+      })();
+      aiExpInflight.set(q.id, job);
+      try {
+        return await job;
+      } finally {
+        aiExpInflight.delete(q.id);
+        const currQ = quizSession.questions[quizSession.index];
+        if (currQ && currQ.id === q.id && quizSession.revealed[q.id]) {
+          renderAiExplanationUI(currQ);
+        }
+      }
+    }
+
+    function prefetchAiExplanation(q) {
+      const apiKey = (localStorage.getItem(STORAGE_GEMINI_KEY) || '').trim();
+      if (!apiKey || !q) return;
+      if (parseCachedAiFromQuestion(q) || aiExpInflight.has(q.id)) return;
+      runAiExplanationJob(q, false).catch(() => {});
+    }
+
+    async function fetchAiExplanationForCurrent(forceRefresh = false) {
+      const q = quizSession.questions[quizSession.index];
+      if (!q) return;
+      const bodyEl = document.getElementById('quiz-ai-exp-body');
+      const btnEl = document.getElementById('btn-gen-ai-exp');
+      if (bodyEl) bodyEl.textContent = '구글 검색 기반 AI 해설을 생성하는 중입니다...';
+      if (btnEl) { btnEl.textContent = '생성 중...'; btnEl.disabled = true; }
+      try {
+        await runAiExplanationJob(q, forceRefresh);
+        renderAiExplanationUI(q);
+      } catch (err) {
+        if (bodyEl) bodyEl.textContent = `해설 생성 실패: ${err.message}`;
+        if (btnEl) { btnEl.textContent = '다시 시도'; btnEl.disabled = false; }
+        showToast(err.message, 'wrong');
+      }
     }
 
     function recordQuestionGrade(q, pickedIdx) {
