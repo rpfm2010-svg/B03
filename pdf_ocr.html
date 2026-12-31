@@ -2073,7 +2073,7 @@ notify pgrst, 'reload schema';</pre>
             }
             lastErr = new Error(`Gemini HTTP ${res.status} (${model})`);
             if (res.status === 404) { deadGeminiModels.add(model); break; }
-            if (res.status === 400 && useSearch) continue; // Retry same model without google_search if unsupported
+            if ((res.status === 400 || res.status === 429) && useSearch) continue; // Fall back to non-grounded on same high-quota model
             if (res.status === 503 || res.status === 429) break;
           } catch (e) {
             clearTimeout(timer);
@@ -2671,6 +2671,7 @@ notify pgrst, 'reload schema';</pre>
       const live = await discoverAvailableGeminiModels(apiKey);
       const filtered = live.filter(n =>
         n.includes('flash') &&
+        !n.includes('omni') &&
         !n.includes('tts') &&
         !n.includes('audio') &&
         !n.includes('image') &&
